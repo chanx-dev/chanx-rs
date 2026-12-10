@@ -36,12 +36,7 @@ async fn hosts() -> Option<Vec<String>> {
 
 async fn admin(host: &str) -> std::result::Result<redis::aio::MultiplexedConnection, String> {
     let client = redis::Client::open(host).map_err(|e| e.to_string())?;
-    match timeout(
-        Duration::from_secs(1),
-        client.get_multiplexed_async_connection(),
-    )
-    .await
-    {
+    match timeout(Duration::from_secs(1), client.get_multiplexed_async_connection()).await {
         Ok(connected) => connected.map_err(|e| e.to_string()),
         Err(_) => Err("timed out".to_string()),
     }
@@ -111,10 +106,7 @@ async fn options() {
     })
     .await
     .unwrap();
-    assert_eq!(
-        layer.inner.group_channel("room.lobby"),
-        "asgi__group__room.lobby"
-    );
+    assert_eq!(layer.inner.group_channel("room.lobby"), "asgi__group__room.lobby");
     let empty = RedisPubSubOptions {
         hosts: Vec::new(),
         prefix: String::new(),
@@ -144,10 +136,7 @@ async fn suite(options: impl Fn(Vec<String>) -> RedisPubSubOptions) {
     let Some((_guard, hosts)) = shared().await else {
         return;
     };
-    crate::testing::run(|| async {
-        Arc::new(layer(options(hosts.clone())).await) as Arc<dyn Layer>
-    })
-    .await;
+    crate::testing::run(|| async { Arc::new(layer(options(hosts.clone())).await) as Arc<dyn Layer> }).await;
 }
 
 #[tokio::test]
@@ -210,14 +199,8 @@ async fn wire_format() {
     raw.subscribe(&group).await.unwrap();
     let sent = message(json!({"type": "chat", "n": 4, "f": 2.0}));
     layer.group_send("room.lobby", sent.clone()).await.unwrap();
-    let seen = timeout(WAIT, raw.on_message().next())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        seen.get_payload_bytes(),
-        MsgPackFormat.marshal(&sent).unwrap()
-    );
+    let seen = timeout(WAIT, raw.on_message().next()).await.unwrap().unwrap();
+    assert_eq!(seen.get_payload_bytes(), MsgPackFormat.marshal(&sent).unwrap());
 
     // Bytes Python published reach a local channel through its shard.
     let shard = &hosts[consistent_hash(&channel, hosts.len())];
@@ -348,10 +331,7 @@ async fn not_local() {
     });
     sleep(Duration::from_millis(20)).await;
     layer.delete_channel(&channel).await.unwrap();
-    assert!(matches!(
-        pending.await.unwrap(),
-        Err(LayerError::NotLocal(_))
-    ));
+    assert!(matches!(pending.await.unwrap(), Err(LayerError::NotLocal(_))));
 
     // Closing ends the others.
     let channel = layer.new_channel("specific.").await.unwrap();
@@ -363,10 +343,7 @@ async fn not_local() {
     layer.close().await.unwrap();
     layer.close().await.unwrap();
     assert!(matches!(pending.await.unwrap(), Err(LayerError::Closed)));
-    assert!(matches!(
-        layer.receive(&channel).await,
-        Err(LayerError::Closed)
-    ));
+    assert!(matches!(layer.receive(&channel).await, Err(LayerError::Closed)));
     assert!(matches!(
         layer.new_channel("specific.").await,
         Err(LayerError::Closed)
@@ -413,9 +390,7 @@ async fn unreachable() {
     let failed = layer.new_channel("specific.").await;
     assert!(matches!(failed, Err(LayerError::Backend(_))), "{failed:?}");
     assert!(lock(&layer.inner.state).channels.is_empty());
-    let sent = layer
-        .send("asgispecific.x", message(json!({"type": "x"})))
-        .await;
+    let sent = layer.send("asgispecific.x", message(json!({"type": "x"}))).await;
     assert!(matches!(sent, Err(LayerError::Backend(_))), "{sent:?}");
 }
 
@@ -455,9 +430,7 @@ async fn join_while_last_member_leaves() {
                 .group_send(&group, message(json!({"type": "x"})))
                 .await
                 .unwrap();
-            timeout(Duration::from_secs(2), layer.receive(&b))
-                .await
-                .is_ok()
+            timeout(Duration::from_secs(2), layer.receive(&b)).await.is_ok()
         });
     }
     let mut lost = 0;
@@ -466,10 +439,7 @@ async fn join_while_last_member_leaves() {
             lost += 1;
         }
     }
-    assert_eq!(
-        lost, 0,
-        "of 200 members that joined while the last one left"
-    );
+    assert_eq!(lost, 0, "of 200 members that joined while the last one left");
 }
 
 async fn pubsub_clients(connection: &mut redis::aio::MultiplexedConnection) -> HashSet<String> {

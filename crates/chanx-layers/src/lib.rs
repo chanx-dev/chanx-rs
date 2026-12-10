@@ -96,11 +96,7 @@ impl Layers {
 
     /// Returns the layer under `alias`, "default" when it is empty.
     pub fn get(&self, alias: &str) -> Result<Arc<dyn Layer>> {
-        let alias = if alias.is_empty() {
-            DEFAULT_ALIAS
-        } else {
-            alias
-        };
+        let alias = if alias.is_empty() { DEFAULT_ALIAS } else { alias };
         self.layers
             .get(alias)
             .cloned()
@@ -243,9 +239,7 @@ mod tests {
 
     #[tokio::test]
     async fn layers_set() {
-        assert!(
-            matches!(Layers::new().get(""), Err(LayerError::UnknownAlias(a)) if a == "default")
-        );
+        assert!(matches!(Layers::new().get(""), Err(LayerError::UnknownAlias(a)) if a == "default"));
         let layers = Layers::in_memory().with("other", Arc::new(InMemoryLayer::new()));
         assert_eq!(layers.aliases(), ["default", "other"]);
         let default = layers.get("").unwrap();

@@ -51,8 +51,8 @@ pub(super) fn encrypt(key: &Key, message: &[u8], now: u64) -> Vec<u8> {
 }
 
 fn encrypt_iv(key: &Key, message: &[u8], now: u64, iv: [u8; BLOCK]) -> Vec<u8> {
-    let ciphertext = cbc::Encryptor::<Aes128>::new(&key.enc.into(), &iv.into())
-        .encrypt_padded_vec_mut::<Pkcs7>(message);
+    let ciphertext =
+        cbc::Encryptor::<Aes128>::new(&key.enc.into(), &iv.into()).encrypt_padded_vec_mut::<Pkcs7>(message);
     let mut token = Vec::with_capacity(HEADER + ciphertext.len() + MAC);
     token.push(0x80);
     token.extend_from_slice(&now.to_be_bytes());
@@ -107,10 +107,7 @@ mod tests {
     fn key_derivation() {
         for case in vectors::load("fernet_keys.json").as_array().unwrap() {
             let key = Key::derive(case["key"].as_str().unwrap());
-            assert_eq!(
-                hex(&key.sign) + &hex(&key.enc),
-                case["fernet"].as_str().unwrap()
-            );
+            assert_eq!(hex(&key.sign) + &hex(&key.enc), case["fernet"].as_str().unwrap());
         }
     }
 
@@ -118,9 +115,7 @@ mod tests {
     fn fixed_vectors() {
         for case in vectors::load("fernet.json")["fixed"].as_array().unwrap() {
             let key = Key::derive(case["key"].as_str().unwrap());
-            let plain = STANDARD
-                .decode(case["plaintext"].as_str().unwrap())
-                .unwrap();
+            let plain = STANDARD.decode(case["plaintext"].as_str().unwrap()).unwrap();
             let iv: [u8; BLOCK] = STANDARD
                 .decode(case["iv"].as_str().unwrap())
                 .unwrap()
@@ -159,12 +154,7 @@ mod tests {
         let token = encrypt(&keys[1], b"hello", 5);
         assert_eq!(decrypt(&keys, &token, 0, 5).unwrap(), b"hello");
         assert!(decrypt(&keys[..1], &token, 0, 5).is_err());
-        for bad in [
-            &b""[..],
-            b"not base64!",
-            b"gAAAAA==",
-            &token[..token.len() - 4],
-        ] {
+        for bad in [&b""[..], b"not base64!", b"gAAAAA==", &token[..token.len() - 4]] {
             assert!(decrypt(&keys, bad, 0, 5).is_err());
         }
         let mut raw = URL_SAFE.decode(&token).unwrap();

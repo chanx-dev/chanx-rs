@@ -52,7 +52,12 @@ fn malformed_patterns_are_refused() {
     for bad in ["", "room:{a}:{a}", "room:{", "room:}x", "room:{a b}", "{}"] {
         assert!(Pattern::parse(bad).is_err(), "{bad}");
     }
-    assert!(Pattern::parse("room:{a}").unwrap().format(&BTreeMap::new()).is_err());
+    assert!(
+        Pattern::parse("room:{a}")
+            .unwrap()
+            .format(&BTreeMap::new())
+            .is_err()
+    );
 }
 
 #[test]
@@ -60,9 +65,21 @@ fn humps_match_pyhumps() {
     let v = load("humps.json");
     for w in v["words"].as_array().unwrap() {
         let input = w["in"].as_str().unwrap();
-        assert_eq!(camelize(input), w["camelize"].as_str().unwrap(), "camelize {input:?}");
-        assert_eq!(decamelize(input), w["decamelize"].as_str().unwrap(), "decamelize {input:?}");
-        assert_eq!(pascalize(input), w["pascalize"].as_str().unwrap(), "pascalize {input:?}");
+        assert_eq!(
+            camelize(input),
+            w["camelize"].as_str().unwrap(),
+            "camelize {input:?}"
+        );
+        assert_eq!(
+            decamelize(input),
+            w["decamelize"].as_str().unwrap(),
+            "decamelize {input:?}"
+        );
+        assert_eq!(
+            pascalize(input),
+            w["pascalize"].as_str().unwrap(),
+            "pascalize {input:?}"
+        );
     }
     for n in v["nested"].as_array().unwrap() {
         assert_eq!(camelize_keys(n["in"].clone()), n["camelize"]);
@@ -98,10 +115,22 @@ fn problems() {
     let v = serde_json::to_value(&p).unwrap();
     assert_eq!(v["detail"], "1 validation error");
     assert_eq!(ProblemDetails::parse(&v), Some(p));
-    assert_eq!(ProblemDetails::parse(&serde_json::json!([{"type": "missing"}])), None);
+    assert_eq!(
+        ProblemDetails::parse(&serde_json::json!([{"type": "missing"}])),
+        None
+    );
     assert_eq!(json_pointer(&["a/b".into(), 2.into(), "~".into()]), "/a~1b/2/~0");
     let data = serde_json::json!({"payload": {"items": [{"x": 1}]}});
-    let (path, missing) = instance_path(&["chat".into(), "payload".into(), "items".into(), 0.into(), "y".into()], &data);
+    let (path, missing) = instance_path(
+        &[
+            "chat".into(),
+            "payload".into(),
+            "items".into(),
+            0.into(),
+            "y".into(),
+        ],
+        &data,
+    );
     assert_eq!(json_pointer(&path), "/payload/items/0");
     assert_eq!(missing, Some("y".into()));
 }

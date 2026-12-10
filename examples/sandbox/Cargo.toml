@@ -1,0 +1,20 @@
+[package]
+name = "chanx-example-sandbox"
+description = "A small chanx app on axum: chat rooms, a topic hub, token streaming and AsyncAPI docs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+chanx = { workspace = true }
+chanx-axum = { workspace = true }
+axum = { version = "0.8", features = ["ws", "tokio", "http1", "json"] }
+schemars = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal", "time"] }
+tracing-subscriber = "0.3"
+
+[dev-dependencies]
+chanx = { workspace = true, features = ["testing"] }
+serde_json = { workspace = true }

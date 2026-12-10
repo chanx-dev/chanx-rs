@@ -122,7 +122,11 @@ async fn payload_shapes() {
     c.send_json(json!({"action": "maybe"}));
     c.send_json(json!({"action": "maybe", "payload": null}));
     c.expect_nothing(Duration::from_millis(100)).await;
-    let reply = c.request(MaybeMessage { payload: Some(note("b")) }).await;
+    let reply = c
+        .request(MaybeMessage {
+            payload: Some(note("b")),
+        })
+        .await;
     assert_eq!(reply.payload()["note_text"], "b");
     c.send_json(json!({"action": "maybe", "payload": 5, "ref": "x"}));
     assert_eq!(
@@ -143,7 +147,13 @@ async fn camelize_completion_and_pydantic_errors() {
     let engine = Engine::builder().camelize(true).send_completion(true).build();
     engine.route("/ws", NoteConsumer).unwrap();
     engine
-        .route_with("/plain", NoteConsumer, RouteOptions::new().camelize(false).error_format(ErrorFormat::Pydantic))
+        .route_with(
+            "/plain",
+            NoteConsumer,
+            RouteOptions::new()
+                .camelize(false)
+                .error_format(ErrorFormat::Pydantic),
+        )
         .unwrap();
     let mut c = TestClient::connect(&engine, "/ws").await;
 
@@ -165,7 +175,10 @@ async fn camelize_completion_and_pydantic_errors() {
 
     // Events and group messages are camelized on the way out and completed.
     let publisher = engine.publisher();
-    publisher.broadcast_event(NoteEvent { payload: note("ev") }, ["notes"]).await.unwrap();
+    publisher
+        .broadcast_event(NoteEvent { payload: note("ev") }, ["notes"])
+        .await
+        .unwrap();
     assert_eq!(
         c.receive_all().await,
         [
@@ -173,7 +186,10 @@ async fn camelize_completion_and_pydantic_errors() {
             json!({"action": "event_complete", "payload": null}),
         ]
     );
-    publisher.broadcast_message(NotedMessage { payload: note("grp") }, ["notes"]).await.unwrap();
+    publisher
+        .broadcast_message(NotedMessage { payload: note("grp") }, ["notes"])
+        .await
+        .unwrap();
     assert_eq!(
         c.receive_all().await,
         [
@@ -191,7 +207,10 @@ async fn camelize_completion_and_pydantic_errors() {
     );
     assert_eq!(p.receive().await.action(), "complete");
     p.send_json(json!({"action": "nope"}));
-    assert_eq!(p.receive_until("complete").await[0].payload()[0]["type"], "union_tag_invalid");
+    assert_eq!(
+        p.receive_until("complete").await[0].payload()[0]["type"],
+        "union_tag_invalid"
+    );
 }
 
 #[tokio::test]
@@ -206,9 +225,9 @@ async fn closures_hooks_and_connection_state() {
                 None => Err(AuthError::forbidden("No name")),
             }
         })
-        .authentication_data(|_ctx: &Context, user: &chanx::User| {
-            json!({"name": user.downcast_ref::<String>()})
-        })
+        .authentication_data(
+            |_ctx: &Context, user: &chanx::User| json!({"name": user.downcast_ref::<String>()}),
+        )
         .groups(|conn: &Conn| vec![format!("user.{}", conn.user::<String>().unwrap())])
         .on_connect(|ctx: Context| async move {
             ctx.conn().set_state(Visits(AtomicUsize::new(0)));
@@ -229,7 +248,12 @@ async fn closures_hooks_and_connection_state() {
             Ok::<_, chanx::Error>(PongMessage)
         })
         .on_handler_error(|ctx: Context, action: String, err: BoxError| async move {
-            let _ = ctx.send(Outgoing::new("oops", json!({"action": action, "error": err.to_string()}))).await;
+            let _ = ctx
+                .send(Outgoing::new(
+                    "oops",
+                    json!({"action": action, "error": err.to_string()}),
+                ))
+                .await;
         })
         .on_validation_error(|ctx: Context, issues: Vec<Issue>| async move {
             let _ = ctx.send(Outgoing::new("invalid", json!(issues.len()))).await;
@@ -237,7 +261,10 @@ async fn closures_hooks_and_connection_state() {
     let engine = Engine::new();
     engine.route("/ws", consumer).unwrap();
 
-    let mut c = TestClient::builder(&engine, "/ws?name=ann").lenient().connect().await;
+    let mut c = TestClient::builder(&engine, "/ws?name=ann")
+        .lenient()
+        .connect()
+        .await;
     assert_eq!(
         c.receive().await,
         json!({"action": "authentication", "payload": {"status_code": 200, "status_text": "OK", "data": {"name": "ann"}}})
@@ -246,7 +273,10 @@ async fn closures_hooks_and_connection_state() {
     // A panicking handler is a handler error, and the connection lives on.
     let failed = c.request(PingMessage).await;
     assert_eq!(failed.action(), "oops");
-    assert_eq!(failed.payload(), &json!({"action": "ping", "error": "panic: second ping"}));
+    assert_eq!(
+        failed.payload(),
+        &json!({"action": "ping", "error": "panic: second ping"})
+    );
     assert_eq!(c.request(PingMessage).await.action(), "pong");
     c.send_json(json!({"action": "ping", "payload": 1, "ref": 2}));
     assert_eq!(c.receive().await, json!({"action": "invalid", "payload": 1}));
@@ -256,7 +286,11 @@ async fn closures_hooks_and_connection_state() {
     let mut refused = TestClient::connect(&engine, "/ws").await;
     assert_eq!(refused.receive().await.payload()["status_text"], "No name");
     assert_eq!(refused.wait_closed().await, 4403);
-    assert_eq!(disconnected.load(Ordering::SeqCst), 1, "on_disconnect is for connected sockets");
+    assert_eq!(
+        disconnected.load(Ordering::SeqCst),
+        1,
+        "on_disconnect is for connected sockets"
+    );
 }
 
 #[tokio::test]
@@ -270,13 +304,27 @@ async fn reject_before_upgrade_and_extension_users() {
         })
     };
     let engine = Engine::builder().reject_before_upgrade(true).build();
-    engine.route_with("/ws", whoami(), RouteOptions::new().user_from_extension::<Account>()).unwrap();
+    engine
+        .route_with(
+            "/ws",
+            whoami(),
+            RouteOptions::new().user_from_extension::<Account>(),
+        )
+        .unwrap();
 
-    let err = TestClient::builder(&engine, "/ws").try_connect().await.err().unwrap();
+    let err = TestClient::builder(&engine, "/ws")
+        .try_connect()
+        .await
+        .err()
+        .unwrap();
     assert_eq!((err.status, err.detail.as_str()), (401, "Unauthorized"));
     assert_eq!(engine.connection_count(), 0);
 
-    let mut c = TestClient::builder(&engine, "/ws").extension(Account("bo")).lenient().connect().await;
+    let mut c = TestClient::builder(&engine, "/ws")
+        .extension(Account("bo"))
+        .lenient()
+        .connect()
+        .await;
     assert_eq!(c.receive().await.payload()["status_code"], 200);
     assert_eq!(c.request(PingMessage).await.payload(), &json!("bo"));
 }
@@ -308,13 +356,24 @@ async fn concurrency_modes() {
     let engine = Engine::new();
     let consumer = || ConsumerBuilder::new("SlowConsumer").on(slow);
     engine.route("/concurrent", consumer()).unwrap();
-    engine.route_with("/sequential", consumer(), RouteOptions::new().sequential()).unwrap();
-    engine.route_with("/one", consumer(), RouteOptions::new().max_in_flight(1)).unwrap();
-    let topic = |ordered| TopicBuilder::new("JobTopic", "job:{id}").ordered(ordered).on(slow);
+    engine
+        .route_with("/sequential", consumer(), RouteOptions::new().sequential())
+        .unwrap();
+    engine
+        .route_with("/one", consumer(), RouteOptions::new().max_in_flight(1))
+        .unwrap();
+    let topic = |ordered| {
+        TopicBuilder::new("JobTopic", "job:{id}")
+            .ordered(ordered)
+            .on(slow)
+    };
     engine.topic_route("/ordered/{id}", topic(true)).unwrap();
     engine.topic_route("/unordered/{id}", topic(false)).unwrap();
 
-    let frames = [json!({"action": "slow", "payload": 120}), json!({"action": "slow", "payload": 10})];
+    let frames = [
+        json!({"action": "slow", "payload": 120}),
+        json!({"action": "slow", "payload": 10}),
+    ];
     // One task per frame: the quick one finishes first.
     assert_eq!(order_of(&engine, "/concurrent", &frames).await, [10, 120]);
     assert_eq!(order_of(&engine, "/unordered/1", &frames).await, [10, 120]);
@@ -333,11 +392,17 @@ async fn limits_and_shutdown() {
     engine.route("/ws", NoteConsumer).unwrap();
 
     let mut big = TestClient::connect(&engine, "/ws").await;
-    big.send_text(&format!(r#"{{"action":"note","payload":{{"note_text":"{}"}}}}"#, "x".repeat(100)));
+    big.send_text(&format!(
+        r#"{{"action":"note","payload":{{"note_text":"{}"}}}}"#,
+        "x".repeat(100)
+    ));
     assert_eq!(big.wait_closed().await, 1009);
 
     let mut a = TestClient::connect(&engine, "/ws").await;
-    assert_eq!(a.request(NoteMessage { payload: note("ok") }).await.action(), "noted");
+    assert_eq!(
+        a.request(NoteMessage { payload: note("ok") }).await.action(),
+        "noted"
+    );
     assert_eq!(engine.connection_count(), 1);
     assert!(engine.shutdown_timeout(Duration::from_secs(2)).await);
     assert_eq!(a.wait_closed().await, 1001);
@@ -363,13 +428,22 @@ impl FeedTopic {
     #[on_unsubscribe]
     async fn on_unsubscribe(&self, ctx: &Context) -> chanx::Result<()> {
         ctx.publisher()
-            .broadcast_event(NoteEvent { payload: note(ctx.param("feed_id")) }, ["left"])
+            .broadcast_event(
+                NoteEvent {
+                    payload: note(ctx.param("feed_id")),
+                },
+                ["left"],
+            )
             .await
     }
 
     #[ws_handler(replies(NotedMessage))]
     async fn note(&self, ctx: &Context, message: NoteMessage) -> chanx::Result<()> {
-        ctx.broadcast_topic(NotedMessage { payload: message.payload }).seq(9).await
+        ctx.broadcast_topic(NotedMessage {
+            payload: message.payload,
+        })
+        .seq(9)
+        .await
     }
 }
 
@@ -390,7 +464,10 @@ async fn spy_layer_topics_and_cleanup() {
     assert_eq!(c.subscribe("feed:7").await.action(), "subscribed");
     // An authorize that fails refuses, without leaking why.
     let refused = c.subscribe("feed:boom").await;
-    assert_eq!(refused.problem().unwrap().detail, "Not allowed to subscribe to 'feed:boom'");
+    assert_eq!(
+        refused.problem().unwrap().detail,
+        "Not allowed to subscribe to 'feed:boom'"
+    );
 
     c.send_to_topic("feed:7", NoteMessage { payload: note("t") });
     let pushed = c.receive_topic("feed:7").await;
@@ -420,17 +497,35 @@ async fn definition_mistakes_are_reported_at_mount() {
 
     let cases: Vec<(&str, chanx::Result<Arc<chanx::Route>>)> = vec![
         ("must start with /", engine.route("ws", NoteConsumer)),
-        ("must be a literal or a single {name}", engine.route("/ws/{rest...}", NoteConsumer)),
-        ("no layer registered", engine.route_with("/b", NoteConsumer, RouteOptions::new().layer("missing"))),
-        ("malformed topic pattern", engine.topic_route("/c", TopicBuilder::new("Bad", "x:{"))),
-        ("needs URL parameter \"feed_id\"", engine.topic_route("/d/{other}", FeedTopic)),
+        (
+            "must be a literal or a single {name}",
+            engine.route("/ws/{rest...}", NoteConsumer),
+        ),
+        (
+            "no layer registered",
+            engine.route_with("/b", NoteConsumer, RouteOptions::new().layer("missing")),
+        ),
+        (
+            "malformed topic pattern",
+            engine.topic_route("/c", TopicBuilder::new("Bad", "x:{")),
+        ),
+        (
+            "needs URL parameter \"feed_id\"",
+            engine.topic_route("/d/{other}", FeedTopic),
+        ),
     ];
     for (want, result) in cases {
         let err = result.err().map(|e| e.to_string()).unwrap_or_default();
         assert!(err.contains(want), "{want:?} not in {err:?}");
     }
     engine.route("/ok", NoteConsumer).unwrap();
-    assert!(engine.route("/ok", NoteConsumer).unwrap_err().to_string().contains("mounted twice"));
+    assert!(
+        engine
+            .route("/ok", NoteConsumer)
+            .unwrap_err()
+            .to_string()
+            .contains("mounted twice")
+    );
 
     // The most specific route wins a lookup.
     engine.route("/x/{id}", NoteConsumer).unwrap();

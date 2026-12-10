@@ -66,7 +66,9 @@ struct ConnInner {
 pub struct Conn(Arc<ConnInner>);
 
 pub(crate) fn new_id(bytes: usize) -> String {
-    (0..bytes).map(|_| format!("{:02x}", rand::random::<u8>())).collect()
+    (0..bytes)
+        .map(|_| format!("{:02x}", rand::random::<u8>()))
+        .collect()
 }
 
 /// Runs a hook, turning a panic into an error.
@@ -182,7 +184,10 @@ impl Conn {
     }
 
     pub(crate) fn state(&self) -> std::sync::MutexGuard<'_, ConnState> {
-        self.0.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.0
+            .state
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// The layer groups the connection is in, topic groups included.
@@ -232,7 +237,12 @@ impl Conn {
 
     /// Reads per-connection state.
     pub fn get_state<T: Send + Sync + 'static>(&self) -> Option<Arc<T>> {
-        self.state().values.get(&TypeId::of::<T>())?.clone().downcast::<T>().ok()
+        self.state()
+            .values
+            .get(&TypeId::of::<T>())?
+            .clone()
+            .downcast::<T>()
+            .ok()
     }
 
     /// Sends the frames already queued, then closes the socket with code and
@@ -280,7 +290,8 @@ impl Conn {
         {
             tracing::info!(conn_id = %self.id(), sent_action = %message.action, "Websocket sent");
         }
-        self.write(encode_frame(&message.action, message.payload, stamp)).await
+        self.write(encode_frame(&message.action, message.payload, stamp))
+            .await
     }
 
     /// Queues a frame for the writer. A full outbox waits up to
@@ -366,7 +377,9 @@ impl Conn {
 
     /// Subscribes a dedicated topic route from its URL parameters.
     async fn subscribe_default(&self) {
-        let Some(topic_def) = &self.0.route.default_topic else { return };
+        let Some(topic_def) = &self.0.route.default_topic else {
+            return;
+        };
         if self.is_closed() {
             return;
         }
@@ -423,7 +436,11 @@ impl Conn {
             };
             match received {
                 Ok(message) => {
-                    if AssertUnwindSafe(self.dispatch_layer(message)).catch_unwind().await.is_err() {
+                    if AssertUnwindSafe(self.dispatch_layer(message))
+                        .catch_unwind()
+                        .await
+                        .is_err()
+                    {
                         tracing::error!(conn_id = %self.id(), "chanx: layer message panicked");
                     }
                 }
@@ -464,7 +481,10 @@ impl Conn {
             return;
         }
         if let Some(on_disconnect) = &self.0.route.def.on_disconnect
-            && AssertUnwindSafe(on_disconnect(Context::base(self))).catch_unwind().await.is_err()
+            && AssertUnwindSafe(on_disconnect(Context::base(self)))
+                .catch_unwind()
+                .await
+                .is_err()
         {
             tracing::error!(conn_id = %self.id(), "chanx: on_disconnect panicked");
         }
@@ -624,7 +644,10 @@ pub(crate) async fn serve(
     conn.0.closed.store(true, Ordering::SeqCst);
     conn.0.cancel.cancel();
     let wait = config.disconnect_timeout;
-    if timeout(wait, async { while inflight.join_next().await.is_some() {} }).await.is_err() {
+    if timeout(wait, async { while inflight.join_next().await.is_some() {} })
+        .await
+        .is_err()
+    {
         inflight.shutdown().await;
     }
     if let Some(mut layer_loop) = layer_loop

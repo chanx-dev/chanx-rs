@@ -17,7 +17,11 @@ pub(crate) struct Stamp {
 pub(crate) fn encode_frame(action: &str, payload: Value, stamp: &Stamp) -> String {
     let mut frame = Map::new();
     frame.insert("action".into(), action.into());
-    let payload = if stamp.camel { camelize_keys(payload) } else { payload };
+    let payload = if stamp.camel {
+        camelize_keys(payload)
+    } else {
+        payload
+    };
     frame.insert("payload".into(), payload);
     if stamp.ref_id.is_some() || stamp.topic.is_some() {
         frame.insert("version".into(), VERSION.into());
@@ -110,7 +114,11 @@ mod tests {
             full,
             r#"{"action":"posted","payload":{"likeCount":2.0},"version":1,"topic":"room:x","ref":"1","seq":7}"#
         );
-        let no_topic = Stamp { seq: Some(1), ref_id: Some("r".into()), ..Stamp::default() };
+        let no_topic = Stamp {
+            seq: Some(1),
+            ref_id: Some("r".into()),
+            ..Stamp::default()
+        };
         assert_eq!(
             encode_frame("x", Value::Null, &no_topic),
             r#"{"action":"x","payload":null,"version":1,"ref":"r"}"#
@@ -119,13 +127,25 @@ mod tests {
 
     #[test]
     fn lax_ints() {
-        for ok in [json!(12), json!("12"), json!(" 1_000 "), json!("12.0"), json!(true), json!(3.0), json!("-4")] {
+        for ok in [
+            json!(12),
+            json!("12"),
+            json!(" 1_000 "),
+            json!("12.0"),
+            json!(true),
+            json!(3.0),
+            json!("-4"),
+        ] {
             assert!(lax_int(&ok, "seq").is_ok(), "{ok}");
         }
         assert_eq!(lax_int(&json!("1_000"), "seq").unwrap(), 1000);
         assert_eq!(lax_int(&json!(1.5), "seq").unwrap_err().kind, "int_from_float");
         for bad in ["x", "1__0", "_1", "1.5", "1.", ""] {
-            assert_eq!(lax_int(&json!(bad), "seq").unwrap_err().kind, "int_parsing", "{bad}");
+            assert_eq!(
+                lax_int(&json!(bad), "seq").unwrap_err().kind,
+                "int_parsing",
+                "{bad}"
+            );
         }
         assert_eq!(lax_int(&json!([1]), "seq").unwrap_err().kind, "int_type");
     }

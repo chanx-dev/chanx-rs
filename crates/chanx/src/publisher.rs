@@ -140,10 +140,7 @@ pub struct TopicBroadcast {
 }
 
 impl TopicBroadcast {
-    pub(crate) fn new(
-        target: Result<(Arc<dyn Layer>, String, String)>,
-        event: Result<Outgoing>,
-    ) -> Self {
+    pub(crate) fn new(target: Result<(Arc<dyn Layer>, String, String)>, event: Result<Outgoing>) -> Self {
         Self {
             target,
             event,

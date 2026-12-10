@@ -10,13 +10,9 @@ use std::time::Duration;
 
 use tokio::sync::Notify;
 
-use crate::serializer::{
-    JsonFormat, MessageSerializer, MsgPackFormat, Serializer, SerializerOptions,
-};
+use crate::serializer::{JsonFormat, MessageSerializer, MsgPackFormat, Serializer, SerializerOptions};
 use crate::util::{Closed, Either, lock, race};
-use crate::{
-    Layer, LayerError, Message, Result, random_suffix, valid_channel_name, valid_group_name,
-};
+use crate::{Layer, LayerError, Message, Result, random_suffix, valid_channel_name, valid_group_name};
 
 mod shard;
 #[cfg(all(test, feature = "testing"))]
@@ -209,9 +205,7 @@ impl Inner {
                     .get(name)
                     .into_iter()
                     .flatten()
-                    .filter_map(|member| {
-                        Some((member.clone(), state.channels.get(member)?.clone()))
-                    })
+                    .filter_map(|member| Some((member.clone(), state.channels.get(member)?.clone())))
                     .collect(),
             }
         };
@@ -322,10 +316,7 @@ impl RedisPubSubLayer {
     }
 
     async fn subscribe(&self, name: &str) -> Result<()> {
-        self.inner
-            .shard_for(name)
-            .subscribe(&self.inner, name)
-            .await
+        self.inner.shard_for(name).subscribe(&self.inner, name).await
     }
 
     fn unsubscribe(&self, name: &str) {
@@ -439,9 +430,7 @@ impl Layer for RedisPubSubLayer {
         let member = {
             let mut state = lock(&inner.state);
             if !state.channels.contains_key(channel) {
-                return Err(LayerError::NotLocal(format!(
-                    "group_add({group:?}, {channel:?})"
-                )));
+                return Err(LayerError::NotLocal(format!("group_add({group:?}, {channel:?})")));
             }
             !state
                 .groups
@@ -494,8 +483,7 @@ impl Layer for RedisPubSubLayer {
 
     async fn group_send(&self, group: &str, message: Message) -> Result<()> {
         valid_group_name(group)?;
-        self.publish(&self.inner.group_channel(group), &message)
-            .await
+        self.publish(&self.inner.group_channel(group), &message).await
     }
 
     /// Leaves every group and drops buffered messages. Channels stay usable.

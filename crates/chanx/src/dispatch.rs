@@ -7,10 +7,10 @@ use std::sync::Arc;
 
 use chanx_layers::Message as LayerMessage;
 use chanx_protocol::{
-    ACTION_SUBSCRIBE, ACTION_UNSUBSCRIBE, ERROR_HANDLER_FAILED, ERROR_INTERNAL, EVENT_CHANNEL,
-    EVENT_GROUP, EVENT_TOPIC, FIELD_ACTION, FIELD_PAYLOAD, FIELD_REF, FIELD_SEQ, FIELD_TOPIC,
-    FIELD_VERSION, REASON_NOT_SUBSCRIBED, REASON_UNAUTHORIZED, REASON_UNKNOWN_TOPIC,
-    decamelize_keys, is_complete_action, is_envelope_field,
+    ACTION_SUBSCRIBE, ACTION_UNSUBSCRIBE, ERROR_HANDLER_FAILED, ERROR_INTERNAL, EVENT_CHANNEL, EVENT_GROUP,
+    EVENT_TOPIC, FIELD_ACTION, FIELD_PAYLOAD, FIELD_REF, FIELD_SEQ, FIELD_TOPIC, FIELD_VERSION,
+    REASON_NOT_SUBSCRIBED, REASON_UNAUTHORIZED, REASON_UNKNOWN_TOPIC, decamelize_keys, is_complete_action,
+    is_envelope_field,
 };
 use futures_util::FutureExt;
 use serde_json::{Map, Value};
@@ -21,8 +21,8 @@ use crate::context::{Context, Envelope};
 use crate::error::BoxError;
 use crate::frame::{encode_raw, lax_int};
 use crate::message::{
-    CompleteMessage, ErrorMessage, EventCompleteMessage, GroupCompleteMessage, Outgoing,
-    SubscribedMessage, UnsubscribedMessage,
+    CompleteMessage, ErrorMessage, EventCompleteMessage, GroupCompleteMessage, Outgoing, SubscribedMessage,
+    UnsubscribedMessage,
 };
 use crate::payloads::{detail_payload, topic_error_payload, validation_payload};
 use crate::publisher::topic_group;
@@ -104,7 +104,13 @@ fn decode_payload(
     mut loc: Vec<Value>,
 ) -> Result<Decoded, Vec<Issue>> {
     loc.push(FIELD_PAYLOAD.into());
-    let value_error = |err: serde_json::Error| vec![Issue::new("value_error", loc.clone(), format!("Value error, {err}"))];
+    let value_error = |err: serde_json::Error| {
+        vec![Issue::new(
+            "value_error",
+            loc.clone(),
+            format!("Value error, {err}"),
+        )]
+    };
     let raw = content.get_mut(FIELD_PAYLOAD);
     let Some(payload) = &handler.input.payload else {
         return match raw {
@@ -132,11 +138,7 @@ fn decode_payload(
 }
 
 /// Calls a handler, turning a panic into an error.
-async fn invoke(
-    handler: &Handler,
-    ctx: Context,
-    message: Decoded,
-) -> Result<Option<Outgoing>, BoxError> {
+async fn invoke(handler: &Handler, ctx: Context, message: Decoded) -> Result<Option<Outgoing>, BoxError> {
     guard((handler.call)(ctx, message)).await
 }
 
@@ -155,15 +157,21 @@ impl Conn {
         let text = match frame {
             Incoming::Text(text) => text,
             Incoming::Binary(_) => {
-                return (Box::pin(async move {
-                    conn.reject_frame(base, "binary frames are not supported").await;
-                }), None);
+                return (
+                    Box::pin(async move {
+                        conn.reject_frame(base, "binary frames are not supported").await;
+                    }),
+                    None,
+                );
             }
         };
         let parsed: Value = match serde_json::from_str(&text) {
             Ok(value) => value,
             Err(err) => {
-                return (Box::pin(async move { conn.reject_frame(base, &err.to_string()).await }), None);
+                return (
+                    Box::pin(async move { conn.reject_frame(base, &err.to_string()).await }),
+                    None,
+                );
             }
         };
         let Value::Object(mut object) = parsed else {
@@ -172,13 +180,17 @@ impl Conn {
                 Vec::new(),
                 "Input should be a valid dictionary or instance of Envelope",
             );
-            return (Box::pin(async move {
-                conn.validation_error(base, &def, vec![issue], parsed).await;
-            }), None);
+            return (
+                Box::pin(async move {
+                    conn.validation_error(base, &def, vec![issue], parsed).await;
+                }),
+                None,
+            );
         };
 
         let mut issues = Vec::new();
-        let present = |object: &Map<String, Value>, key: &str| object.get(key).filter(|v| !v.is_null()).cloned();
+        let present =
+            |object: &Map<String, Value>, key: &str| object.get(key).filter(|v| !v.is_null()).cloned();
         if let Some(raw) = present(&object, FIELD_VERSION)
             && let Err(issue) = lax_int(&raw, FIELD_VERSION)
         {
@@ -187,7 +199,11 @@ impl Conn {
         let mut string_field = |key: &str| match present(&object, key) {
             Some(Value::String(s)) => Some(s),
             Some(_) => {
-                issues.push(Issue::new("string_type", vec![key.into()], "Input should be a valid string"));
+                issues.push(Issue::new(
+                    "string_type",
+                    vec![key.into()],
+                    "Input should be a valid string",
+                ));
                 None
             }
             None => None,
@@ -200,9 +216,13 @@ impl Conn {
             issues.push(issue);
         }
         if !issues.is_empty() {
-            return (Box::pin(async move {
-                conn.validation_error(base, &def, issues, Value::Object(object)).await;
-            }), None);
+            return (
+                Box::pin(async move {
+                    conn.validation_error(base, &def, issues, Value::Object(object))
+                        .await;
+                }),
+                None,
+            );
         }
         object.retain(|key, _| !is_envelope_field(key));
         let mut content = object;
@@ -214,7 +234,11 @@ impl Conn {
 
         // A dedicated topic route needs no envelope.
         let topic = topic.or_else(|| self.state().default_topic.clone());
-        let action = content.get(FIELD_ACTION).and_then(Value::as_str).unwrap_or_default().to_string();
+        let action = content
+            .get(FIELD_ACTION)
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
         let config = self.engine().config();
         if config.log_messages && !config.log_ignored.contains(&action) && !is_complete_action(&action) {
             tracing::info!(conn_id = %self.id(), message_id = %new_id(4), received_action = %action, "Websocket received");
@@ -227,7 +251,10 @@ impl Conn {
         };
         let ctx = Context::new(self.clone(), envelope);
         let Some(topic) = topic else {
-            return (Box::pin(async move { conn.handle_frame(ctx, &def, content).await }), None);
+            return (
+                Box::pin(async move { conn.handle_frame(ctx, &def, content).await }),
+                None,
+            );
         };
         let order = self
             .match_topic(&topic)
@@ -265,7 +292,10 @@ impl Conn {
     /// Answers issues; data is the frame as validated, which pointers are
     /// checked against.
     async fn validation_error(&self, ctx: Context, def: &ConsumerDef, issues: Vec<Issue>, data: Value) {
-        let hook = def.on_validation.as_ref().or(self.engine().config().on_validation_error.as_ref());
+        let hook = def
+            .on_validation
+            .as_ref()
+            .or(self.engine().config().on_validation_error.as_ref());
         match hook {
             Some(hook) => {
                 if AssertUnwindSafe(hook(ctx, issues)).catch_unwind().await.is_err() {
@@ -280,10 +310,17 @@ impl Conn {
     }
 
     async fn handler_error(&self, ctx: Context, def: &ConsumerDef, action: &str, err: BoxError) {
-        let hook = def.on_handler_error.as_ref().or(self.engine().config().on_handler_error.as_ref());
+        let hook = def
+            .on_handler_error
+            .as_ref()
+            .or(self.engine().config().on_handler_error.as_ref());
         match hook {
             Some(hook) => {
-                if AssertUnwindSafe(hook(ctx, action.to_string(), err)).catch_unwind().await.is_err() {
+                if AssertUnwindSafe(hook(ctx, action.to_string(), err))
+                    .catch_unwind()
+                    .await
+                    .is_err()
+                {
                     tracing::error!(conn_id = %self.id(), "chanx: on_handler_error panicked");
                 }
             }
@@ -297,10 +334,17 @@ impl Conn {
     }
 
     async fn event_error(&self, ctx: Context, def: &ConsumerDef, action: &str, err: BoxError) {
-        let hook = def.on_event_error.as_ref().or(self.engine().config().on_event_error.as_ref());
+        let hook = def
+            .on_event_error
+            .as_ref()
+            .or(self.engine().config().on_event_error.as_ref());
         match hook {
             Some(hook) => {
-                if AssertUnwindSafe(hook(ctx, action.to_string(), err)).catch_unwind().await.is_err() {
+                if AssertUnwindSafe(hook(ctx, action.to_string(), err))
+                    .catch_unwind()
+                    .await
+                    .is_err()
+                {
                     tracing::error!(conn_id = %self.id(), "chanx: on_event_error panicked");
                 }
             }
@@ -315,12 +359,14 @@ impl Conn {
     async fn handle_frame(&self, ctx: Context, def: &ConsumerDef, mut content: Map<String, Value>) {
         match decode_message(&def.handlers, &mut content) {
             Err(Undecoded::NoHandlers) => {
-                let payload = detail_payload(self.error_format(), ERROR_INTERNAL, "Failed to process message");
+                let payload =
+                    detail_payload(self.error_format(), ERROR_INTERNAL, "Failed to process message");
                 let _ = ctx.send(ErrorMessage { payload }).await;
                 tracing::error!(conn_id = %self.id(), "Failed to process message: no message handlers registered on this consumer");
             }
             Err(Undecoded::Invalid(issues)) => {
-                self.validation_error(ctx.clone(), def, issues, Value::Object(content)).await;
+                self.validation_error(ctx.clone(), def, issues, Value::Object(content))
+                    .await;
             }
             Ok((handler, message)) => {
                 let action = handler.input.action;
@@ -360,17 +406,21 @@ impl Conn {
             return;
         }
         let Some((topic_def, params)) = self.match_topic(topic) else {
-            return self.topic_error(&ctx, REASON_UNKNOWN_TOPIC, &format!("Unknown topic '{topic}'")).await;
+            return self
+                .topic_error(&ctx, REASON_UNKNOWN_TOPIC, &format!("Unknown topic '{topic}'"))
+                .await;
         };
         let ctx = ctx.with(|env| {
             env.params = params.clone();
             env.topic_def = Some(topic_def.clone());
         });
         if let Some(authorize) = &topic_def.def.authorize {
-            let allowed = guard(authorize(ctx.clone(), params.clone())).await.unwrap_or_else(|err| {
-                tracing::error!(conn_id = %self.id(), topic, %err, "chanx: authorize failed");
-                false
-            });
+            let allowed = guard(authorize(ctx.clone(), params.clone()))
+                .await
+                .unwrap_or_else(|err| {
+                    tracing::error!(conn_id = %self.id(), topic, %err, "chanx: authorize failed");
+                    false
+                });
             if !allowed {
                 let detail = format!("Not allowed to subscribe to '{topic}'");
                 return self.topic_error(&ctx, REASON_UNAUTHORIZED, &detail).await;
@@ -440,10 +490,17 @@ impl Conn {
 
     pub(crate) async fn dispatch_layer(&self, mut message: LayerMessage) {
         let base = Context::base(self);
-        let kind = message.get("type").and_then(Value::as_str).unwrap_or_default().to_string();
+        let kind = message
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string();
         match kind.as_str() {
             EVENT_GROUP => {
-                let excluded = message.get("exclude_current").and_then(Value::as_bool).unwrap_or(false)
+                let excluded = message
+                    .get("exclude_current")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
                     && message.get("from_channel").and_then(Value::as_str) == Some(self.channel_name());
                 if excluded {
                     return;
@@ -466,7 +523,11 @@ impl Conn {
                 self.handle_event(base, &def, message.remove("event_data")).await;
             }
             EVENT_TOPIC => {
-                let topic = message.get("topic").and_then(Value::as_str).unwrap_or_default().to_string();
+                let topic = message
+                    .get("topic")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string();
                 let sub = self.state().subs.get(&topic).cloned();
                 let Some(sub) = sub else { return };
                 let envelope = Envelope {
@@ -477,7 +538,8 @@ impl Conn {
                     ..Envelope::default()
                 };
                 let ctx = Context::new(self.clone(), envelope);
-                self.handle_event(ctx, &sub.def.def, message.remove("event_data")).await;
+                self.handle_event(ctx, &sub.def.def, message.remove("event_data"))
+                    .await;
             }
             other => {
                 tracing::warn!(conn_id = %self.id(), r#type = other, "chanx: unknown layer message type");

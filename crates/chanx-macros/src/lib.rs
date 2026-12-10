@@ -6,8 +6,8 @@ use quote::{ToTokens, quote};
 use syn::meta::ParseNestedMeta;
 use syn::punctuated::Punctuated;
 use syn::{
-    Attribute, Data, DeriveInput, Error, Expr, ExprLit, Fields, FnArg, GenericArgument, ImplItem,
-    ImplItemFn, ItemImpl, Lit, LitStr, Meta, PathArguments, Result, Token, Type, parse_macro_input,
+    Attribute, Data, DeriveInput, Error, Expr, ExprLit, Fields, FnArg, GenericArgument, ImplItem, ImplItemFn,
+    ItemImpl, Lit, LitStr, Meta, PathArguments, Result, Token, Type, parse_macro_input,
 };
 
 /// Derives `chanx::Message` for a struct with an optional `payload` field.
@@ -29,7 +29,9 @@ use syn::{
 #[proc_macro_derive(Message, attributes(message))]
 pub fn derive_message(input: TokenStream) -> TokenStream {
     let input = parse_macro_input!(input as DeriveInput);
-    expand_message(&input).unwrap_or_else(Error::into_compile_error).into()
+    expand_message(&input)
+        .unwrap_or_else(Error::into_compile_error)
+        .into()
 }
 
 /// Turns an `impl` block into a chanx consumer: methods marked `#[ws_handler]`
@@ -95,7 +97,9 @@ fn string(meta: &ParseNestedMeta) -> Result<String> {
 fn type_list(meta: &ParseNestedMeta) -> Result<Vec<Type>> {
     let content;
     syn::parenthesized!(content in meta.input);
-    Ok(Punctuated::<Type, Token![,]>::parse_terminated(&content)?.into_iter().collect())
+    Ok(Punctuated::<Type, Token![,]>::parse_terminated(&content)?
+        .into_iter()
+        .collect())
 }
 
 /// The `T` of an `Option<T>`.
@@ -105,7 +109,9 @@ fn option_inner(ty: &Type) -> Option<&Type> {
     if last.ident != "Option" {
         return None;
     }
-    let PathArguments::AngleBracketed(args) = &last.arguments else { return None };
+    let PathArguments::AngleBracketed(args) = &last.arguments else {
+        return None;
+    };
     match args.args.first()? {
         GenericArgument::Type(inner) => Some(inner),
         _ => None,
@@ -115,7 +121,10 @@ fn option_inner(ty: &Type) -> Option<&Type> {
 fn expand_message(input: &DeriveInput) -> Result<TokenStream2> {
     let ident = &input.ident;
     if !input.generics.params.is_empty() {
-        return Err(Error::new_spanned(&input.generics, "a chanx message cannot be generic"));
+        return Err(Error::new_spanned(
+            &input.generics,
+            "a chanx message cannot be generic",
+        ));
     }
     let mut action = None;
     let mut name = ident.to_string();
@@ -134,9 +143,8 @@ fn expand_message(input: &DeriveInput) -> Result<TokenStream2> {
             Ok(())
         })?;
     }
-    let action = action.ok_or_else(|| {
-        Error::new_spanned(ident, "a chanx message needs `#[message(action = \"...\")]`")
-    })?;
+    let action = action
+        .ok_or_else(|| Error::new_spanned(ident, "a chanx message needs `#[message(action = \"...\")]`"))?;
     let Data::Struct(data) = &input.data else {
         return Err(Error::new_spanned(ident, "a chanx message must be a struct"));
     };
@@ -146,7 +154,10 @@ fn expand_message(input: &DeriveInput) -> Result<TokenStream2> {
         Fields::Named(fields) if fields.named.len() == 1 => {
             let field = &fields.named[0];
             if field.ident.as_ref().is_some_and(|i| i != "payload") {
-                return Err(Error::new_spanned(field, "the only field of a chanx message is `payload`"));
+                return Err(Error::new_spanned(
+                    field,
+                    "the only field of a chanx message is `payload`",
+                ));
             }
             Some((field, quote!(payload)))
         }
@@ -197,7 +208,12 @@ fn expand_message(input: &DeriveInput) -> Result<TokenStream2> {
     let (schema_ty, required, nullable, absent) = match option_inner(ty) {
         Some(inner) => (inner, false, true, quote!(::core::option::Option::None)),
         None if defaulted => (ty, false, false, quote!(::core::default::Default::default())),
-        None => (ty, true, false, quote!(::chanx::__private::decode_payload(::core::option::Option::None)?)),
+        None => (
+            ty,
+            true,
+            false,
+            quote!(::chanx::__private::decode_payload(::core::option::Option::None)?),
+        ),
     };
     Ok(quote! {
         impl ::chanx::Message for #ident {
@@ -292,7 +308,9 @@ fn handler_args(attr: &Attribute) -> Result<HandlerArgs> {
         } else if meta.path.is_ident("replies") {
             args.replies = type_list(&meta)?;
         } else {
-            return Err(meta.error("expected `name`, `summary`, `description`, `tags(...)` or `replies(...)`"));
+            return Err(
+                meta.error("expected `name`, `summary`, `description`, `tags(...)` or `replies(...)`")
+            );
         }
         Ok(())
     })?;
@@ -301,7 +319,13 @@ fn handler_args(attr: &Attribute) -> Result<HandlerArgs> {
 
 /// The type of a method's nth argument after `&self`.
 fn arg_type(method: &ImplItemFn, index: usize) -> Result<&Type> {
-    match method.sig.inputs.iter().filter(|a| matches!(a, FnArg::Typed(_))).nth(index) {
+    match method
+        .sig
+        .inputs
+        .iter()
+        .filter(|a| matches!(a, FnArg::Typed(_)))
+        .nth(index)
+    {
         Some(FnArg::Typed(arg)) => Ok(&arg.ty),
         _ => Err(Error::new_spanned(
             &method.sig,
@@ -337,7 +361,10 @@ fn expand_impl(args: TokenStream2, mut item: ItemImpl, kind: Kind) -> Result<Tok
     syn::parse::Parser::parse2(parser, args)?;
 
     if let Some((_, path, _)) = &item.trait_ {
-        return Err(Error::new_spanned(path, "use this attribute on an inherent `impl` block"));
+        return Err(Error::new_spanned(
+            path,
+            "use this attribute on an inherent `impl` block",
+        ));
     }
     let self_ty = item.self_ty.clone();
     let type_name = match &*self_ty {
@@ -355,9 +382,14 @@ fn expand_impl(args: TokenStream2, mut item: ItemImpl, kind: Kind) -> Result<Tok
             .enumerate()
             .filter_map(|(i, a)| marker(a).map(|m| (i, m)))
             .collect();
-        let Some((index, mark)) = found.first().cloned() else { continue };
+        let Some((index, mark)) = found.first().cloned() else {
+            continue;
+        };
         if found.len() > 1 {
-            return Err(Error::new_spanned(&method.sig, "a method takes one chanx attribute"));
+            return Err(Error::new_spanned(
+                &method.sig,
+                "a method takes one chanx attribute",
+            ));
         }
         let attr = method.attrs.remove(index);
         calls.push(expand_method(method, &attr, &mark, kind)?);
@@ -388,14 +420,17 @@ fn expand_impl(args: TokenStream2, mut item: ItemImpl, kind: Kind) -> Result<Tok
             }
         }
         Kind::Topic => {
-            let pattern = config.pattern.ok_or_else(|| {
-                Error::new(Span::call_site(), "a chanx topic needs `pattern = \"...\"`")
-            })?;
+            let pattern = config
+                .pattern
+                .ok_or_else(|| Error::new(Span::call_site(), "a chanx topic needs `pattern = \"...\"`"))?;
             let namespace = config.name.unwrap_or_else(|| type_name.clone());
             let layer = optional(&config.layer);
             let description = config.description.or_else(|| doc_of(&item.attrs));
             let describe = description.map(|d| quote!(let builder = builder.description(#d);));
-            let on_layer = config.layer.as_ref().map(|l| quote!(let builder = builder.layer(#l);));
+            let on_layer = config
+                .layer
+                .as_ref()
+                .map(|l| quote!(let builder = builder.layer(#l);));
             let ordered = config.ordered;
             quote! {
                 impl #impl_generics ::chanx::Topic for #self_ty #where_clause {
@@ -430,12 +465,22 @@ fn expand_method(method: &ImplItemFn, attr: &Attribute, mark: &str, kind: Kind) 
         if allowed.contains(&mark) {
             Ok(())
         } else {
-            let place = if kind == Kind::Consumer { "consumer" } else { "topic" };
-            Err(Error::new_spanned(attr, format!("`#[{mark}]` is not a {place} attribute")))
+            let place = if kind == Kind::Consumer {
+                "consumer"
+            } else {
+                "topic"
+            };
+            Err(Error::new_spanned(
+                attr,
+                format!("`#[{mark}]` is not a {place} attribute"),
+            ))
         }
     };
     let sync_only = || match method.sig.asyncness {
-        Some(token) => Err(Error::new_spanned(token, format!("a `#[{mark}]` method cannot be async"))),
+        Some(token) => Err(Error::new_spanned(
+            token,
+            format!("a `#[{mark}]` method cannot be async"),
+        )),
         None => Ok(()),
     };
 
@@ -450,7 +495,11 @@ fn expand_method(method: &ImplItemFn, attr: &Attribute, mark: &str, kind: Kind) 
             .map(|d| quote!(.description(#d)));
         let tags = args.tags;
         let replies = args.replies;
-        let register = if mark == "ws_handler" { quote!(on_with) } else { quote!(on_event_with) };
+        let register = if mark == "ws_handler" {
+            quote!(on_with)
+        } else {
+            quote!(on_event_with)
+        };
         return Ok(quote! {
             let this = ::std::sync::Arc::clone(&self);
             let builder = builder.#register(
@@ -543,6 +592,11 @@ fn expand_method(method: &ImplItemFn, attr: &Attribute, mark: &str, kind: Kind) 
                 });
             }
         }
-        other => return Err(Error::new_spanned(attr.to_token_stream(), format!("unknown chanx attribute `{other}`"))),
+        other => {
+            return Err(Error::new_spanned(
+                attr.to_token_stream(),
+                format!("unknown chanx attribute `{other}`"),
+            ));
+        }
     })
 }

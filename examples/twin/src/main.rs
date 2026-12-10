@@ -18,7 +18,9 @@ use chanx_example_twin::{AnnouncementEvent, AnnouncementPayload, PostPayload, Ro
 
 fn flag(name: &str) -> Option<String> {
     let args: Vec<String> = std::env::args().collect();
-    let at = args.iter().position(|a| a.trim_start_matches('-') == name && a.starts_with('-'))?;
+    let at = args
+        .iter()
+        .position(|a| a.trim_start_matches('-') == name && a.starts_with('-'))?;
     args.get(at + 1).cloned()
 }
 
@@ -32,7 +34,10 @@ async fn announce(
     Json(payload): Json<AnnouncementPayload>,
 ) -> Result<StatusCode, (StatusCode, String)> {
     let event = AnnouncementEvent { payload };
-    publisher.broadcast_event(event, [format!("room.{room}")]).await.map_err(failed)?;
+    publisher
+        .broadcast_event(event, [format!("room.{room}")])
+        .await
+        .map_err(failed)?;
     Ok(StatusCode::ACCEPTED)
 }
 
@@ -54,7 +59,11 @@ async fn topic(
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr = flag("addr").unwrap_or_else(|| ":8093".to_string());
-    let addr = if addr.starts_with(':') { format!("127.0.0.1{addr}") } else { addr };
+    let addr = if addr.starts_with(':') {
+        format!("127.0.0.1{addr}")
+    } else {
+        addr
+    };
 
     let mut builder = Engine::builder();
     if let Some(hosts) = flag("redis").filter(|h| !h.is_empty()) {

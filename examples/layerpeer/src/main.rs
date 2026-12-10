@@ -14,12 +14,16 @@ use serde_json::{Map, Value, json};
 
 fn flag(name: &str) -> Option<String> {
     let args: Vec<String> = std::env::args().collect();
-    let at = args.iter().position(|a| a.starts_with('-') && a.trim_start_matches('-') == name)?;
+    let at = args
+        .iter()
+        .position(|a| a.starts_with('-') && a.trim_start_matches('-') == name)?;
     args.get(at + 1).cloned().filter(|v| !v.is_empty())
 }
 
 fn list(name: &str) -> Vec<String> {
-    flag(name).map(|v| v.split(',').map(str::to_string).collect()).unwrap_or_default()
+    flag(name)
+        .map(|v| v.split(',').map(str::to_string).collect())
+        .unwrap_or_default()
 }
 
 /// Restores the value types a JSON flag cannot carry: `{"$f": x}` is a float.
@@ -56,14 +60,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let layer = RedisPubSubLayer::new(options).await?;
     match flag("mode").as_deref().unwrap_or("recv") {
         "send" => {
-            let message: Map<String, Value> = match from_json(serde_json::from_str(&flag("msg").unwrap_or_default())?) {
-                Value::Object(map) => map,
-                _ => return Err("-msg must be a JSON object".into()),
-            };
+            let message: Map<String, Value> =
+                match from_json(serde_json::from_str(&flag("msg").unwrap_or_default())?) {
+                    Value::Object(map) => map,
+                    _ => return Err("-msg must be a JSON object".into()),
+                };
             let message: Message = message;
             match flag("channel") {
                 Some(channel) => layer.send(&channel, message).await?,
-                None => layer.group_send(&flag("group").unwrap_or_default(), message).await?,
+                None => {
+                    layer
+                        .group_send(&flag("group").unwrap_or_default(), message)
+                        .await?
+                }
             }
             println!("SENT");
         }

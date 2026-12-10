@@ -62,9 +62,7 @@ fn decode(value: rmpv::Value) -> Result<Value> {
         rmpv::Value::F64(f) => float(f),
         rmpv::Value::String(s) => Value::String(text(s)),
         rmpv::Value::Binary(bytes) => Value::Array(bytes.into_iter().map(Value::from).collect()),
-        rmpv::Value::Array(items) => {
-            Value::Array(items.into_iter().map(decode).collect::<Result<_>>()?)
-        }
+        rmpv::Value::Array(items) => Value::Array(items.into_iter().map(decode).collect::<Result<_>>()?),
         rmpv::Value::Map(entries) => {
             let mut map = Message::with_capacity(entries.len());
             for (key, value) in entries {
@@ -111,10 +109,7 @@ mod tests {
                 Value::Object(want.clone())
             );
             let written = MsgPackFormat.marshal(&want).unwrap();
-            assert_eq!(
-                MsgPackFormat.unmarshal(&written).unwrap(),
-                Value::Object(want)
-            );
+            assert_eq!(MsgPackFormat.unmarshal(&written).unwrap(), Value::Object(want));
             // Without bytes in the value, Rust writes what Python wrote.
             if !case["value"].to_string().contains("$b") {
                 assert_eq!(written, data, "encoding differs from Python's");
@@ -127,8 +122,8 @@ mod tests {
         let message = object(json!({"i": 1, "n": -1, "f": 2.0, "s": "a", "l": [null, true]}));
         let data = MsgPackFormat.marshal(&message).unwrap();
         let want: &[u8] = &[
-            0x85, 0xa1, b'i', 0x01, 0xa1, b'n', 0xff, 0xa1, b'f', 0xcb, 0x40, 0, 0, 0, 0, 0, 0, 0,
-            0xa1, b's', 0xa1, b'a', 0xa1, b'l', 0x92, 0xc0, 0xc3,
+            0x85, 0xa1, b'i', 0x01, 0xa1, b'n', 0xff, 0xa1, b'f', 0xcb, 0x40, 0, 0, 0, 0, 0, 0, 0, 0xa1,
+            b's', 0xa1, b'a', 0xa1, b'l', 0x92, 0xc0, 0xc3,
         ];
         assert_eq!(data, want);
     }
@@ -137,8 +132,8 @@ mod tests {
     fn decoding_foreign_values() {
         // {1: bin(0x00 0xff), "f": float32(0.5), "u": 2^63}
         let data: &[u8] = &[
-            0x83, 0x01, 0xc4, 0x02, 0x00, 0xff, 0xa1, b'f', 0xca, 0x3f, 0, 0, 0, 0xa1, b'u', 0xcf,
-            0x80, 0, 0, 0, 0, 0, 0, 0,
+            0x83, 0x01, 0xc4, 0x02, 0x00, 0xff, 0xa1, b'f', 0xca, 0x3f, 0, 0, 0, 0xa1, b'u', 0xcf, 0x80, 0,
+            0, 0, 0, 0, 0, 0,
         ];
         assert_eq!(
             MsgPackFormat.unmarshal(data).unwrap(),
@@ -150,10 +145,7 @@ mod tests {
 
     #[test]
     fn fernet_msgpack_vectors() {
-        for case in vectors::load("fernet.json")["msgpack_layer"]
-            .as_array()
-            .unwrap()
-        {
+        for case in vectors::load("fernet.json")["msgpack_layer"].as_array().unwrap() {
             let serializer = MessageSerializer::new(SerializerOptions {
                 format: Arc::new(MsgPackFormat),
                 symmetric_encryption_keys: vectors::strings(&case["keys"]),

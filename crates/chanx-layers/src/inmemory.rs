@@ -141,14 +141,12 @@ impl State {
     /// Returns the channel's queue, creating it: a message can wait for a
     /// receiver that has not asked yet.
     fn queue(&mut self, channel: &str, capacity: usize) -> &mut Queue {
-        self.channels
-            .entry(channel.to_string())
-            .or_insert_with(|| Queue {
-                items: VecDeque::new(),
-                capacity,
-                wake: Arc::new(Notify::new()),
-                local: false,
-            })
+        self.channels.entry(channel.to_string()).or_insert_with(|| Queue {
+            items: VecDeque::new(),
+            capacity,
+            wake: Arc::new(Notify::new()),
+            local: false,
+        })
     }
 
     fn push(&mut self, channel: &str, capacity: usize, entry: Entry) -> Result<()> {
@@ -202,11 +200,7 @@ impl State {
 impl Layer for InMemoryLayer {
     /// Returns "{prefix}.inmemory!{12 letters}".
     async fn new_channel(&self, prefix: &str) -> Result<String> {
-        let prefix = if prefix.is_empty() {
-            "specific."
-        } else {
-            prefix
-        };
+        let prefix = if prefix.is_empty() { "specific." } else { prefix };
         let mut rng = rand::rng();
         let suffix: String = (0..12)
             .map(|_| LETTERS[rng.random_range(0..LETTERS.len())] as char)
@@ -412,11 +406,7 @@ mod tests {
         // Memberships older than group_expiry are dropped.
         tokio::time::sleep(Duration::from_secs(7200)).await;
         layer.group_send("g", message("late")).await.unwrap();
-        assert!(
-            tokio::time::timeout(second, layer.receive(&other))
-                .await
-                .is_err()
-        );
+        assert!(tokio::time::timeout(second, layer.receive(&other)).await.is_err());
     }
 
     #[tokio::test]

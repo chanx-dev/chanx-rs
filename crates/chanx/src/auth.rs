@@ -98,13 +98,16 @@ impl Credential {
 pub fn bearer_token(request: &Request) -> Option<String> {
     let header = request.header("authorization")?;
     let (scheme, token) = header.split_once(' ')?;
-    (scheme.eq_ignore_ascii_case("bearer") && !token.trim().is_empty())
-        .then(|| token.trim().to_string())
+    (scheme.eq_ignore_ascii_case("bearer") && !token.trim().is_empty()).then(|| token.trim().to_string())
 }
 
 /// A token passed as a query parameter, the usual way from a browser.
 pub fn query_token(request: &Request, name: &str) -> Option<String> {
-    request.query.get(name).filter(|t| !t.is_empty()).map(str::to_string)
+    request
+        .query
+        .get(name)
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
 }
 
 /// A token offered as the subprotocol after marker: `Sec-WebSocket-Protocol: bearer, <token>`.
@@ -124,8 +127,7 @@ pub fn token(request: &Request) -> Option<String> {
 
 /// The token every bearer setup needs, or the 401 a client without one gets.
 pub fn require_token(request: &Request) -> Result<String, AuthError> {
-    token(request)
-        .ok_or_else(|| AuthError::unauthenticated("Authentication credentials were not provided."))
+    token(request).ok_or_else(|| AuthError::unauthenticated("Authentication credentials were not provided."))
 }
 
 /// The credentials [`token`] reads, for a consumer's `credentials`.

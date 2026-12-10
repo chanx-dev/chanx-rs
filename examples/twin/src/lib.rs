@@ -98,7 +98,9 @@ impl ChatConsumer {
 
     #[on_connect]
     async fn on_connect(&self, ctx: &Context) -> chanx::Result<()> {
-        let payload = AnnouncementPayload { text: "welcome".into() };
+        let payload = AnnouncementPayload {
+            text: "welcome".into(),
+        };
         ctx.push(AnnouncementMessage { payload }).await
     }
 
@@ -117,8 +119,14 @@ impl ChatConsumer {
     }
 
     #[event_handler]
-    async fn handle_announcement(&self, _ctx: &Context, event: AnnouncementEvent) -> chanx::Result<AnnouncementMessage> {
-        Ok(AnnouncementMessage { payload: event.payload })
+    async fn handle_announcement(
+        &self,
+        _ctx: &Context,
+        event: AnnouncementEvent,
+    ) -> chanx::Result<AnnouncementMessage> {
+        Ok(AnnouncementMessage {
+            payload: event.payload,
+        })
     }
 }
 
@@ -192,12 +200,17 @@ impl RoomTopic {
 
     #[ws_handler]
     async fn handle_post(&self, ctx: &Context, message: PostMessage) -> chanx::Result<()> {
-        ctx.broadcast_topic(RoomEvent { payload: message.payload }).await
+        ctx.broadcast_topic(RoomEvent {
+            payload: message.payload,
+        })
+        .await
     }
 
     #[ws_handler]
     async fn handle_echo(&self, _ctx: &Context, message: EchoMessage) -> chanx::Result<PostedMessage> {
-        Ok(PostedMessage { payload: message.payload })
+        Ok(PostedMessage {
+            payload: message.payload,
+        })
     }
 }
 

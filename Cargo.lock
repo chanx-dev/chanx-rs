@@ -541,6 +541,8 @@ dependencies = [
  "axum",
  "chanx",
  "chanx-adapter-tests",
+ "schemars",
+ "serde",
  "tokio",
 ]
 
@@ -564,12 +566,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "chanx-codegen"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chanx",
+ "chanx-axum",
+ "chanx-client",
+ "chanx-example-twin",
+ "chanx-protocol",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "chanx-example-layerpeer"
 version = "0.1.0"
 dependencies = [
  "chanx-layers",
  "serde_json",
  "tokio",
+]
+
+[[package]]
+name = "chanx-example-sandbox"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chanx",
+ "chanx-axum",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing-subscriber",
 ]
 
 [[package]]

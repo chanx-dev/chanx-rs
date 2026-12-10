@@ -156,7 +156,10 @@ impl Context {
 
     /// A publisher on the engine's layers, defaulting to this route's layer.
     pub fn publisher(&self) -> Publisher {
-        self.conn.engine().publisher().on_default(&self.conn.route().alias)
+        self.conn
+            .engine()
+            .publisher()
+            .on_default(&self.conn.route().alias)
     }
 
     /// Closes the connection after the frames already sent.

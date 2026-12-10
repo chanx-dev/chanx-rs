@@ -11,9 +11,7 @@
 use std::time::Duration;
 
 use chanx::asyncapi::{AsyncApi, Info};
-use chanx::{
-    AuthError, Conn, Context, Engine, Message, PingMessage, PongMessage, Request, RouteOptions,
-};
+use chanx::{AuthError, Conn, Context, Engine, Message, PingMessage, PongMessage, Request, RouteOptions};
 use futures_util::{SinkExt, StreamExt};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -112,12 +110,18 @@ impl RoomConsumer {
 
     #[ws_handler(replies(Said))]
     async fn say(&self, ctx: &Context, message: Say) -> chanx::Result<()> {
-        ctx.broadcast(Said { payload: message.payload }).exclude_self().await
+        ctx.broadcast(Said {
+            payload: message.payload,
+        })
+        .exclude_self()
+        .await
     }
 
     #[event_handler]
     async fn notice(&self, _ctx: &Context, event: NoticeEvent) -> chanx::Result<Notice> {
-        Ok(Notice { payload: event.payload })
+        Ok(Notice {
+            payload: event.payload,
+        })
     }
 }
 
@@ -168,8 +172,16 @@ pub fn engine() -> Engine {
         engine.route("/ws/room/{room}", RoomConsumer)?;
         // Authenticates after the upgrade: an authentication message, then a close.
         engine.route("/ws/secure", SecureConsumer)?;
-        engine.route_with("/ws/guarded", SecureConsumer, RouteOptions::new().reject_before_upgrade(true))?;
-        engine.route_with("/ws/mw", MwConsumer, RouteOptions::new().user_from_extension::<MwUser>())?;
+        engine.route_with(
+            "/ws/guarded",
+            SecureConsumer,
+            RouteOptions::new().reject_before_upgrade(true),
+        )?;
+        engine.route_with(
+            "/ws/mw",
+            MwConsumer,
+            RouteOptions::new().user_from_extension::<MwUser>(),
+        )?;
         engine.topic_route("/ws/feed/{name}", FeedTopic)?;
         Ok(())
     };
@@ -208,21 +220,30 @@ async fn open(addr: &str, path: &str, headers: &[(&str, &str)]) -> Result<Socket
     let mut request = format!("ws://{addr}{path}").into_client_request()?;
     for (name, value) in headers {
         let name: tungstenite::http::HeaderName = name.parse().expect("header name");
-        request.headers_mut().insert(name, value.parse().expect("header value"));
+        request
+            .headers_mut()
+            .insert(name, value.parse().expect("header value"));
     }
     connect_async(request).await.map(|(socket, _)| socket)
 }
 
 async fn send(socket: &mut Socket, frame: Value) {
-    socket.send(WsMessage::Text(frame.to_string().into())).await.expect("frame sent");
+    socket
+        .send(WsMessage::Text(frame.to_string().into()))
+        .await
+        .expect("frame sent");
 }
 
 /// The next JSON frame, or the close code.
 async fn next(socket: &mut Socket) -> Result<Value, u16> {
     loop {
-        let message = tokio::time::timeout(WAIT, socket.next()).await.expect("a frame in time");
+        let message = tokio::time::timeout(WAIT, socket.next())
+            .await
+            .expect("a frame in time");
         match message {
-            Some(Ok(WsMessage::Text(text))) => return Ok(serde_json::from_str(text.as_str()).expect("JSON frame")),
+            Some(Ok(WsMessage::Text(text))) => {
+                return Ok(serde_json::from_str(text.as_str()).expect("JSON frame"));
+            }
             Some(Ok(WsMessage::Close(frame))) => return Err(frame.map_or(1005, |f| u16::from(f.code))),
             Some(Ok(_)) => {}
             Some(Err(_)) | None => return Err(1006),
@@ -247,8 +268,15 @@ async fn http_get(addr: &str, path: &str) -> (u16, String) {
     let mut raw = Vec::new();
     let _ = tokio::time::timeout(WAIT, stream.read_to_end(&mut raw)).await;
     let text = String::from_utf8_lossy(&raw).into_owned();
-    let status = text.split_whitespace().nth(1).and_then(|s| s.parse().ok()).unwrap_or(0);
-    let body = text.split_once("\r\n\r\n").map(|(_, b)| b.to_string()).unwrap_or_default();
+    let status = text
+        .split_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0);
+    let body = text
+        .split_once("\r\n\r\n")
+        .map(|(_, b)| b.to_string())
+        .unwrap_or_default();
     (status, body)
 }
 
@@ -264,11 +292,18 @@ fn handshake_status(result: Result<Socket, tungstenite::Error>) -> u16 {
 /// then shuts the engine down. Panics on the first failed check.
 pub async fn run(addr: &str, engine: &Engine, options: Options) {
     // Replies echo the ref; path params, query, headers and cookies reach the consumer.
-    let mut a = open(addr, "/ws/room/lobby?q=hello%20there", &[("x-test", "yes"), ("cookie", "session=abc")])
-        .await
-        .expect("connect to /ws/room/lobby");
+    let mut a = open(
+        addr,
+        "/ws/room/lobby?q=hello%20there",
+        &[("x-test", "yes"), ("cookie", "session=abc")],
+    )
+    .await
+    .expect("connect to /ws/room/lobby");
     send(&mut a, json!({"action": "ping", "ref": "1"})).await;
-    assert_eq!(frame(&mut a).await, json!({"action": "pong", "payload": null, "version": 1, "ref": "1"}));
+    assert_eq!(
+        frame(&mut a).await,
+        json!({"action": "pong", "payload": null, "version": 1, "ref": "1"})
+    );
     send(&mut a, json!({"action": "whoami"})).await;
     let me = frame(&mut a).await;
     assert_eq!(me["payload"]["room"], "lobby", "path parameter");
@@ -280,26 +315,52 @@ pub async fn run(addr: &str, engine: &Engine, options: Options) {
     }
 
     // Malformed frames are answered and the connection kept.
-    a.send(WsMessage::Text("not json".into())).await.expect("text sent");
-    assert_eq!(frame(&mut a).await["payload"]["type"], "https://chanx.dev/errors/invalid-json");
-    a.send(WsMessage::Binary(vec![1, 2].into())).await.expect("binary sent");
-    assert_eq!(frame(&mut a).await["payload"]["detail"], "Invalid JSON: binary frames are not supported");
+    a.send(WsMessage::Text("not json".into()))
+        .await
+        .expect("text sent");
+    assert_eq!(
+        frame(&mut a).await["payload"]["type"],
+        "https://chanx.dev/errors/invalid-json"
+    );
+    a.send(WsMessage::Binary(vec![1, 2].into()))
+        .await
+        .expect("binary sent");
+    assert_eq!(
+        frame(&mut a).await["payload"]["detail"],
+        "Invalid JSON: binary frames are not supported"
+    );
 
     // Groups and events across connections.
-    let mut b = open(addr, "/ws/room/lobby", &[]).await.expect("second connection");
+    let mut b = open(addr, "/ws/room/lobby", &[])
+        .await
+        .expect("second connection");
     let mut c = open(addr, "/ws/room/other", &[]).await.expect("third connection");
     send(&mut b, json!({"action": "ping"})).await;
     frame(&mut b).await;
     send(&mut c, json!({"action": "ping"})).await;
     frame(&mut c).await;
     send(&mut a, json!({"action": "say", "payload": {"text": "hi"}})).await;
-    assert_eq!(frame(&mut b).await, json!({"action": "said", "payload": {"text": "hi"}}));
+    assert_eq!(
+        frame(&mut b).await,
+        json!({"action": "said", "payload": {"text": "hi"}})
+    );
     quiet(&mut a).await;
     quiet(&mut c).await;
-    let event = NoticeEvent { payload: TextPayload { text: "deploy".into() } };
-    engine.publisher().broadcast_event(event, ["adapter.lobby"]).await.expect("event published");
+    let event = NoticeEvent {
+        payload: TextPayload {
+            text: "deploy".into(),
+        },
+    };
+    engine
+        .publisher()
+        .broadcast_event(event, ["adapter.lobby"])
+        .await
+        .expect("event published");
     for socket in [&mut a, &mut b] {
-        assert_eq!(frame(socket).await, json!({"action": "notice", "payload": {"text": "deploy"}}));
+        assert_eq!(
+            frame(socket).await,
+            json!({"action": "notice", "payload": {"text": "deploy"}})
+        );
     }
     quiet(&mut c).await;
 
@@ -309,24 +370,39 @@ pub async fn run(addr: &str, engine: &Engine, options: Options) {
         frame(&mut feed).await,
         json!({"action": "subscribed", "payload": null, "version": 1, "topic": "feed:news"})
     );
-    let notice = Notice { payload: TextPayload { text: "fresh".into() } };
-    engine.publisher().broadcast_topic::<FeedTopic>("feed:news", notice).seq(3).await.expect("topic broadcast");
+    let notice = Notice {
+        payload: TextPayload { text: "fresh".into() },
+    };
+    engine
+        .publisher()
+        .broadcast_topic::<FeedTopic>("feed:news", notice)
+        .seq(3)
+        .await
+        .expect("topic broadcast");
     assert_eq!(
         frame(&mut feed).await,
         json!({"action": "notice", "payload": {"text": "fresh"}, "version": 1, "topic": "feed:news", "seq": 3})
     );
 
     // Authentication after the upgrade: the message, then a close code.
-    let mut ok = open(addr, "/ws/secure?token=good", &[]).await.expect("authenticated connection");
+    let mut ok = open(addr, "/ws/secure?token=good", &[])
+        .await
+        .expect("authenticated connection");
     assert_eq!(
         frame(&mut ok).await,
         json!({"action": "authentication", "payload": {"status_code": 200, "status_text": "OK", "data": null}})
     );
     send(&mut ok, json!({"action": "whoami"})).await;
     assert_eq!(frame(&mut ok).await["payload"]["user"], "token-user");
-    let mut bearer = open(addr, "/ws/secure", &[("authorization", "Bearer banned")]).await.expect("upgraded");
+    let mut bearer = open(addr, "/ws/secure", &[("authorization", "Bearer banned")])
+        .await
+        .expect("upgraded");
     assert_eq!(frame(&mut bearer).await["payload"]["status_code"], 403);
-    assert_eq!(next(&mut bearer).await, Err(4403), "close code of a forbidden connection");
+    assert_eq!(
+        next(&mut bearer).await,
+        Err(4403),
+        "close code of a forbidden connection"
+    );
     let mut anonymous = open(addr, "/ws/secure", &[]).await.expect("upgraded");
     assert_eq!(
         frame(&mut anonymous).await["payload"]["status_text"],
@@ -335,14 +411,24 @@ pub async fn run(addr: &str, engine: &Engine, options: Options) {
     assert_eq!(next(&mut anonymous).await, Err(4401));
 
     // Authentication before the upgrade: an HTTP status, no socket.
-    assert_eq!(handshake_status(open(addr, "/ws/guarded?token=bad", &[]).await), 401);
-    assert_eq!(handshake_status(open(addr, "/ws/guarded?token=banned", &[]).await), 403);
-    let mut guarded = open(addr, "/ws/guarded?token=good", &[]).await.expect("guarded connection");
+    assert_eq!(
+        handshake_status(open(addr, "/ws/guarded?token=bad", &[]).await),
+        401
+    );
+    assert_eq!(
+        handshake_status(open(addr, "/ws/guarded?token=banned", &[]).await),
+        403
+    );
+    let mut guarded = open(addr, "/ws/guarded?token=good", &[])
+        .await
+        .expect("guarded connection");
     assert_eq!(frame(&mut guarded).await["payload"]["status_code"], 200);
 
     // A user set by framework middleware.
     if options.middleware {
-        let mut mw = open(addr, "/ws/mw", &[("x-user", "ann")]).await.expect("middleware connection");
+        let mut mw = open(addr, "/ws/mw", &[("x-user", "ann")])
+            .await
+            .expect("middleware connection");
         assert_eq!(frame(&mut mw).await["payload"]["status_code"], 200);
         send(&mut mw, json!({"action": "whoami"})).await;
         assert_eq!(frame(&mut mw).await["payload"]["user"], "ann");
@@ -361,11 +447,17 @@ pub async fn run(addr: &str, engine: &Engine, options: Options) {
     assert!(body.contains("asyncapi"), "the YAML document: {body}");
     let (status, body) = http_get(addr, "/asyncapi").await;
     assert_eq!(status, 200, "GET /asyncapi");
-    assert!(body.to_lowercase().contains("<!doctype html") || body.contains("<html"), "the HTML page");
+    assert!(
+        body.to_lowercase().contains("<!doctype html") || body.contains("<html"),
+        "the HTML page"
+    );
 
     // Shutdown closes every socket with 1001 and waits for the cleanup.
     assert!(engine.connection_count() >= 5, "connections are tracked");
-    assert!(engine.shutdown_timeout(Duration::from_secs(5)).await, "shutdown finished");
+    assert!(
+        engine.shutdown_timeout(Duration::from_secs(5)).await,
+        "shutdown finished"
+    );
     assert_eq!(next(&mut a).await, Err(1001), "close code at shutdown");
     assert_eq!(next(&mut feed).await, Err(1001));
     assert_eq!(engine.connection_count(), 0);

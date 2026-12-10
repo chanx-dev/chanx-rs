@@ -64,9 +64,8 @@ impl Operation {
 
 type Decoded = Box<dyn Any + Send>;
 type DecodeFn = fn(Option<Value>) -> Result<Decoded, serde_json::Error>;
-type CallFn = Arc<
-    dyn Fn(Context, Decoded) -> BoxFuture<'static, Result<Option<Outgoing>, BoxError>> + Send + Sync,
->;
+type CallFn =
+    Arc<dyn Fn(Context, Decoded) -> BoxFuture<'static, Result<Option<Outgoing>, BoxError>> + Send + Sync>;
 
 fn decode_message<M: Message>(payload: Option<Value>) -> Result<Decoded, serde_json::Error> {
     M::from_payload(payload).map(|m| Box::new(m) as Decoded)
@@ -88,8 +87,7 @@ pub(crate) type AuthFn =
     Arc<dyn Fn(Context, Arc<Request>) -> BoxFuture<'static, Result<User, AuthError>> + Send + Sync>;
 pub(crate) type AuthDataFn = Arc<dyn Fn(&Context, &User) -> Value + Send + Sync>;
 pub(crate) type GroupsFn = Arc<dyn Fn(&Conn) -> Vec<String> + Send + Sync>;
-pub(crate) type HookFn =
-    Arc<dyn Fn(Context) -> BoxFuture<'static, Result<(), BoxError>> + Send + Sync>;
+pub(crate) type HookFn = Arc<dyn Fn(Context) -> BoxFuture<'static, Result<(), BoxError>> + Send + Sync>;
 pub(crate) type DisconnectFn = Arc<dyn Fn(Context) -> BoxFuture<'static, ()> + Send + Sync>;
 pub(crate) type AuthorizeFn =
     Arc<dyn Fn(Context, Params) -> BoxFuture<'static, Result<bool, BoxError>> + Send + Sync>;
@@ -97,8 +95,7 @@ pub(crate) type AuthorizeFn =
 /// Replaces the default answer to a frame that failed validation.
 pub type ValidationHook = Arc<dyn Fn(Context, Vec<Issue>) -> BoxFuture<'static, ()> + Send + Sync>;
 /// Replaces the default handling of a failed handler: the action and its error.
-pub type FailureHook =
-    Arc<dyn Fn(Context, String, BoxError) -> BoxFuture<'static, ()> + Send + Sync>;
+pub type FailureHook = Arc<dyn Fn(Context, String, BoxError) -> BoxFuture<'static, ()> + Send + Sync>;
 
 #[derive(Default)]
 struct Core {
@@ -147,7 +144,10 @@ impl Core {
             Err(_) => Box::pin(async { Err(BoxError::from("handler received another message type")) }),
         });
         self.handlers.push(Handler {
-            method: op.name.clone().unwrap_or_else(|| format!("handle_{}", input.action)),
+            method: op
+                .name
+                .clone()
+                .unwrap_or_else(|| format!("handle_{}", input.action)),
             validator: validator_of(&input),
             op,
             input,
@@ -198,8 +198,16 @@ impl Core {
             )*};
         }
         inherit!(
-            authenticate, auth_data, on_connect, on_disconnect, on_validation, on_handler_error,
-            on_event_error, authorize, on_subscribe, on_unsubscribe
+            authenticate,
+            auth_data,
+            on_connect,
+            on_disconnect,
+            on_validation,
+            on_handler_error,
+            on_event_error,
+            authorize,
+            on_subscribe,
+            on_unsubscribe
         );
     }
 
@@ -590,6 +598,17 @@ impl IntoConsumer for ConsumerBuilder {
     }
 }
 
+/// Builds a consumer's definition without mounting it, for a one-line unit test
+/// of duplicate actions and hosted topics.
+pub fn check(consumer: impl IntoConsumer) -> Result<(), Error> {
+    consumer.into_consumer().build().map(drop)
+}
+
+/// Like [`check`] for a topic.
+pub fn check_topic(topic: impl IntoTopic) -> Result<(), Error> {
+    topic.into_topic().build().map(drop)
+}
+
 /// Builds a topic from closures. `#[chanx::topic]` expands to these calls.
 pub struct TopicBuilder {
     core: Core,
@@ -684,8 +703,8 @@ impl TopicBuilder {
 
     pub(crate) fn build(self) -> Result<TopicDef, Error> {
         let name = self.core.type_name.clone();
-        let pattern = Pattern::parse(&self.pattern)
-            .map_err(|err| Error::Definition(format!("{name}: {err}")))?;
+        let pattern =
+            Pattern::parse(&self.pattern).map_err(|err| Error::Definition(format!("{name}: {err}")))?;
         if !self.core.topics.is_empty() {
             return Err(Error::Definition(format!("topic {name} cannot host topics")));
         }

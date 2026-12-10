@@ -8,10 +8,7 @@ use tokio::sync::watch;
 
 use crate::auth::{AuthError, User};
 use crate::conn::{self, Conn};
-use crate::consumer::{
-    AuthFn, ConsumerDef, FailureHook, IntoConsumer, IntoTopic, TopicDef,
-    ValidationHook,
-};
+use crate::consumer::{AuthFn, ConsumerDef, FailureHook, IntoConsumer, IntoTopic, TopicDef, ValidationHook};
 use crate::context::Context;
 use crate::error::{BoxError, Error, Result};
 use crate::payloads::ErrorFormat;

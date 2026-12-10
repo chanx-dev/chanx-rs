@@ -88,9 +88,7 @@ impl Suite {
     async fn receive(&self, channel: &str) -> Message {
         match timeout(TIMEOUT, self.layer.receive(channel)).await {
             Ok(result) => self.ok(format_args!("receive({channel})"), result),
-            Err(_) => self.fail(format_args!(
-                "receive({channel}) got nothing within {TIMEOUT:?}"
-            )),
+            Err(_) => self.fail(format_args!("receive({channel}) got nothing within {TIMEOUT:?}")),
         }
     }
 
@@ -133,9 +131,7 @@ impl Suite {
         }
         for channel in [&a, &b] {
             if !channel.contains("specific.") {
-                self.fail(format_args!(
-                    "channel {channel:?} does not carry its prefix"
-                ));
+                self.fail(format_args!("channel {channel:?} does not carry its prefix"));
             }
             self.ok("channel name", valid_channel_name(channel));
         }
@@ -168,9 +164,7 @@ impl Suite {
         let channel = self.channel().await;
         let waited = timeout(Duration::from_millis(50), self.layer.receive(&channel)).await;
         if let Ok(result) = waited {
-            self.fail(format_args!(
-                "receive on an empty channel returned {result:?}"
-            ));
+            self.fail(format_args!("receive on an empty channel returned {result:?}"));
         }
         // The channel still works after a dropped receive.
         self.send(&channel, json!({"type": "after"})).await;
@@ -179,11 +173,7 @@ impl Suite {
     }
 
     async fn groups(&self) {
-        let (a, b, c) = (
-            self.channel().await,
-            self.channel().await,
-            self.channel().await,
-        );
+        let (a, b, c) = (self.channel().await, self.channel().await, self.channel().await);
         for channel in [&a, &b] {
             self.group_add("room.lobby", channel).await;
         }
@@ -282,16 +272,10 @@ impl Suite {
         for group in ["has space", "\u{e9}moji", long.as_str(), ""] {
             let added = self.layer.group_add(group, &channel).await;
             self.invalid(format_args!("group_add({group:?})"), added);
-            let sent = self
-                .layer
-                .group_send(group, message(json!({"type": "x"})))
-                .await;
+            let sent = self.layer.group_send(group, message(json!({"type": "x"}))).await;
             self.invalid(format_args!("group_send({group:?})"), sent);
         }
-        let sent = self
-            .layer
-            .send("bad name", message(json!({"type": "x"})))
-            .await;
+        let sent = self.layer.send("bad name", message(json!({"type": "x"}))).await;
         self.invalid("send to a bad name", sent);
     }
 
@@ -360,11 +344,7 @@ fn compare(path: &str, got: &Value, want: &Value) -> Option<String> {
     match (got, want) {
         (Value::Object(g), Value::Object(w)) => {
             if g.len() != w.len() {
-                return Some(format!(
-                    "{path}: got {} keys in {got}, want {}",
-                    g.len(),
-                    w.len()
-                ));
+                return Some(format!("{path}: got {} keys in {got}, want {}", g.len(), w.len()));
             }
             w.iter().find_map(|(key, value)| {
                 compare(

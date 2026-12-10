@@ -5,10 +5,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::Value;
 
 pub(crate) fn load(name: &str) -> Value {
-    let path = format!(
-        "{}/../../testdata/layers/{name}",
-        env!("CARGO_MANIFEST_DIR")
-    );
+    let path = format!("{}/../../testdata/layers/{name}", env!("CARGO_MANIFEST_DIR"));
     let data = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
     serde_json::from_slice(&data).unwrap_or_else(|e| panic!("{path}: {e}"))
 }

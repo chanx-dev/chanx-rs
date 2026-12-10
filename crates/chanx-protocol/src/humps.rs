@@ -70,9 +70,7 @@ fn process_keys(v: Value, f: &dyn Fn(&str) -> String) -> Value {
                 .map(|(k, val)| (f(&k), process_keys(val, f)))
                 .collect(),
         ),
-        Value::Array(items) => {
-            Value::Array(items.into_iter().map(|x| process_keys(x, f)).collect())
-        }
+        Value::Array(items) => Value::Array(items.into_iter().map(|x| process_keys(x, f)).collect()),
         other => other,
     }
 }

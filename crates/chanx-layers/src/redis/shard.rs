@@ -70,10 +70,7 @@ where
     F: Future,
 {
     let mut future = Box::pin(future);
-    let first = match future
-        .as_mut()
-        .poll(&mut Context::from_waker(Waker::noop()))
-    {
+    let first = match future.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
         Poll::Ready(output) => Some(output),
         Poll::Pending => None,
     };
@@ -142,8 +139,7 @@ impl Shard {
                 state.subs.insert(name.to_string(), sub);
                 // Without a connection, the loop subscribes when it has one.
                 if let Some(mut sink) = state.sink.clone() {
-                    let (shard, generation, name) =
-                        (self.clone(), state.generation, name.to_string());
+                    let (shard, generation, name) = (self.clone(), state.generation, name.to_string());
                     let command = start({
                         let name = name.clone();
                         async move { sink.subscribe(&name).await }
@@ -242,10 +238,7 @@ impl Shard {
                                 }
                             }
                             while let Some(message) = stream.next().await {
-                                inner.deliver(
-                                    message.get_channel_name(),
-                                    message.get_payload_bytes(),
-                                );
+                                inner.deliver(message.get_channel_name(), message.get_payload_bytes());
                             }
                             "connection closed".to_string()
                         }

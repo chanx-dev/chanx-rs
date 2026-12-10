@@ -40,9 +40,7 @@ pub struct Validator {
 impl Validator {
     /// Wraps a root schema whose references point into its own `$defs`.
     pub fn new(root: Value) -> Self {
-        Self {
-            root: Arc::new(root),
-        }
+        Self { root: Arc::new(root) }
     }
 
     pub fn schema(&self) -> &Value {
@@ -106,7 +104,10 @@ impl Walk<'_> {
                     let target = target.clone();
                     self.check(&target, inst, Some(&target_name), true);
                 }
-                None => self.issue("value_error", format!("Value error, unresolved schema reference {reference}")),
+                None => self.issue(
+                    "value_error",
+                    format!("Value error, unresolved schema reference {reference}"),
+                ),
             }
         }
         let name = schema.get("title").and_then(Value::as_str).or(name);
@@ -284,9 +285,16 @@ impl Walk<'_> {
     fn check_number(&mut self, schema: &Map<String, Value>, n: &Number) {
         let Some(value) = n.as_f64() else { return };
         let bounds: [Bound; 4] = [
-            ("minimum", "greater_than_equal", "greater than or equal to", |v, b| v >= b),
+            (
+                "minimum",
+                "greater_than_equal",
+                "greater than or equal to",
+                |v, b| v >= b,
+            ),
             ("exclusiveMinimum", "greater_than", "greater than", |v, b| v > b),
-            ("maximum", "less_than_equal", "less than or equal to", |v, b| v <= b),
+            ("maximum", "less_than_equal", "less than or equal to", |v, b| {
+                v <= b
+            }),
             ("exclusiveMaximum", "less_than", "less than", |v, b| v < b),
         ];
         for (keyword, kind, words, holds) in bounds {
@@ -337,7 +345,9 @@ impl Walk<'_> {
             .map_or(&[], Vec::as_slice);
         let rest = schema.get("items");
         for (i, item) in items.iter_mut().enumerate() {
-            let Some(sub) = prefix.get(i).or(rest) else { continue };
+            let Some(sub) = prefix.get(i).or(rest) else {
+                continue;
+            };
             self.loc.push(i.into());
             self.check(sub, item, None, false);
             self.loc.pop();
@@ -474,10 +484,7 @@ pub fn py_repr(v: &Value) -> String {
         Value::Bool(false) => "False".into(),
         Value::String(s) => py_str(s),
         Value::Number(n) => n.to_string(),
-        Value::Array(items) => format!(
-            "[{}]",
-            items.iter().map(py_repr).collect::<Vec<_>>().join(", ")
-        ),
+        Value::Array(items) => format!("[{}]", items.iter().map(py_repr).collect::<Vec<_>>().join(", ")),
         Value::Object(map) => format!(
             "{{{}}}",
             map.iter()
@@ -553,17 +560,34 @@ mod tests {
 
     #[test]
     fn issues_follow_pydantic() {
-        let got = issues(json!({"likes": "3", "ratio": "x", "mood": "Angry", "tags": [1], "inner": 5, "code": "a"}));
+        let got = issues(
+            json!({"likes": "3", "ratio": "x", "mood": "Angry", "tags": [1], "inner": 5, "code": "a"}),
+        );
         let want = [
             ("missing", "/payload/body", "Field required"),
             ("int_type", "/payload/likes", "Input should be a valid integer"),
-            ("float_parsing", "/payload/ratio", "Input should be a valid number, unable to parse string as a number"),
+            (
+                "float_parsing",
+                "/payload/ratio",
+                "Input should be a valid number, unable to parse string as a number",
+            ),
             ("enum", "/payload/mood", "Input should be 'Happy' or 'Sad'"),
             ("string_type", "/payload/tags/0", "Input should be a valid string"),
-            ("model_type", "/payload/inner", "Input should be a valid dictionary or instance of Inner"),
-            ("string_too_short", "/payload/code", "String should have at least 2 characters"),
+            (
+                "model_type",
+                "/payload/inner",
+                "Input should be a valid dictionary or instance of Inner",
+            ),
+            (
+                "string_too_short",
+                "/payload/code",
+                "String should have at least 2 characters",
+            ),
         ];
-        let want: Vec<_> = want.iter().map(|(a, b, c)| (a.to_string(), b.to_string(), c.to_string())).collect();
+        let want: Vec<_> = want
+            .iter()
+            .map(|(a, b, c)| (a.to_string(), b.to_string(), c.to_string()))
+            .collect();
         assert_eq!(got, want);
     }
 
@@ -571,11 +595,22 @@ mod tests {
     fn root_type_and_bounds() {
         assert_eq!(
             issues(json!("str")),
-            [("model_type".to_string(), "/payload".to_string(), "Input should be a valid dictionary or instance of Sample".to_string())]
+            [(
+                "model_type".to_string(),
+                "/payload".to_string(),
+                "Input should be a valid dictionary or instance of Sample".to_string()
+            )]
         );
         let got = issues(json!({"body": "x", "likes": 1.5, "tags": [], "inner": {"id": -1}}));
         assert_eq!(got[0].0, "int_from_float");
-        assert_eq!(got[1], ("greater_than_equal".to_string(), "/payload/inner/id".to_string(), "Input should be greater than or equal to 0".to_string()));
+        assert_eq!(
+            got[1],
+            (
+                "greater_than_equal".to_string(),
+                "/payload/inner/id".to_string(),
+                "Input should be greater than or equal to 0".to_string()
+            )
+        );
     }
 
     #[test]

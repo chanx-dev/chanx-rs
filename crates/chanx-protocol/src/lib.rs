@@ -10,9 +10,7 @@ mod pattern;
 pub use errors::*;
 pub use groups::{MAX_GROUP_NAME_LENGTH, safe_group_name};
 pub use humps::{camelize, camelize_keys, decamelize, decamelize_keys, pascalize};
-pub use pattern::{
-    PathPattern, Pattern, PatternError, colon_path, path_params, validate_path,
-};
+pub use pattern::{PathPattern, Pattern, PatternError, colon_path, path_params, validate_path};
 
 /// The envelope version stamped on replies and topic frames.
 pub const VERSION: i64 = 1;

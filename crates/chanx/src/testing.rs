@@ -165,11 +165,9 @@ impl ConnectBuilder {
             panic!("test client: no route serves {:?}", self.path);
         };
         let (ready, is_ready) = oneshot::channel();
-        let request = Arc::new(
-            self.request.with_params(params).on_ready(move || {
-                let _ = ready.send(());
-            }),
-        );
+        let request = Arc::new(self.request.with_params(params).on_ready(move || {
+            let _ = ready.send(());
+        }));
         if route.rejects_before_upgrade() {
             self.engine.preflight(&route, &request).await?;
         }
@@ -335,7 +333,10 @@ impl TestClient {
             match self.read(self.timeout).await {
                 Some(frame) if pick(&frame) => return frame,
                 Some(frame) => self.stash.push_back(frame),
-                None => panic!("test client: no {what} (closed: {:?}, queued: {:?})", self.closed, self.stash),
+                None => panic!(
+                    "test client: no {what} (closed: {:?}, queued: {:?})",
+                    self.closed, self.stash
+                ),
             }
         }
     }
@@ -398,14 +399,16 @@ impl TestClient {
         self.next_ref += 1;
         let ref_id = format!("test-{}", self.next_ref);
         self.send_json(json!({"action": "subscribe", "topic": topic, "ref": ref_id}));
-        self.find("answer to subscribe", |f| f.ref_id() == Some(&ref_id)).await
+        self.find("answer to subscribe", |f| f.ref_id() == Some(&ref_id))
+            .await
     }
 
     pub async fn unsubscribe(&mut self, topic: &str) -> Frame {
         self.next_ref += 1;
         let ref_id = format!("test-{}", self.next_ref);
         self.send_json(json!({"action": "unsubscribe", "topic": topic, "ref": ref_id}));
-        self.find("answer to unsubscribe", |f| f.ref_id() == Some(&ref_id)).await
+        self.find("answer to unsubscribe", |f| f.ref_id() == Some(&ref_id))
+            .await
     }
 
     /// The next frame pushed on topic.

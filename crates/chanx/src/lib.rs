@@ -46,18 +46,17 @@ pub mod transport;
 pub use auth::{AuthError, Credential, User};
 pub use conn::Conn;
 pub use consumer::{
-    Consumer, ConsumerBuilder, FailureHook, IntoConsumer, IntoTopic, Operation, Topic,
-    TopicBuilder, ValidationHook,
+    Consumer, ConsumerBuilder, FailureHook, IntoConsumer, IntoTopic, Operation, Topic, TopicBuilder,
+    ValidationHook, check, check_topic,
 };
 pub use context::{Context, GroupBroadcast};
 pub use engine::{Config, Engine, EngineBuilder, Route, RouteOptions};
 pub use error::{BoxError, BoxFuture, Error, Result};
 pub use introspect::{ConsumerInfo, HandlerInfo, RouteInfo, TopicInfo};
 pub use message::{
-    AuthenticationMessage, AuthenticationPayload, CompleteMessage, ErrorMessage,
-    EventCompleteMessage, GroupCompleteMessage, IntoOutgoing, Message, MessageInfo, Outgoing,
-    PayloadInfo, PingMessage, PongMessage, Reply, SubscribeMessage, SubscribedMessage,
-    UnsubscribeMessage, UnsubscribedMessage,
+    AuthenticationMessage, AuthenticationPayload, CompleteMessage, ErrorMessage, EventCompleteMessage,
+    GroupCompleteMessage, IntoOutgoing, Message, MessageInfo, Outgoing, PayloadInfo, PingMessage,
+    PongMessage, Reply, SubscribeMessage, SubscribedMessage, UnsubscribeMessage, UnsubscribedMessage,
 };
 pub use payloads::ErrorFormat;
 pub use publisher::{Publisher, TopicBroadcast};

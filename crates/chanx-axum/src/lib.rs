@@ -53,9 +53,11 @@ where
         let path = route.path().to_string();
         router = router.route(
             &path,
-            get(move |params: RawPathParams, ws: WebSocketUpgrade, request: HttpRequest| {
-                upgrade(engine.clone(), route.clone(), params, ws, request)
-            }),
+            get(
+                move |params: RawPathParams, ws: WebSocketUpgrade, request: HttpRequest| {
+                    upgrade(engine.clone(), route.clone(), params, ws, request)
+                },
+            ),
         );
     }
     router
@@ -160,3 +162,8 @@ impl Transport for AxumTransport {
         sent.map_err(|err| TransportError::Io(err.to_string()))
     }
 }
+
+/// Compiles the README's quick start.
+#[cfg(doctest)]
+#[doc = include_str!("../../../README.md")]
+struct ReadmeDoctests;

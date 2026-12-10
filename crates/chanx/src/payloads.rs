@@ -1,8 +1,8 @@
 //! Error payloads in both formats, kept identical to Python's chanx/core/errors.py.
 
 use chanx_protocol::{
-    DISCRIMINATOR_FIELD, ERROR_INVALID_JSON, ProblemDetails, ValidationFailure, camelize,
-    instance_path, json_pointer, topic_error_type,
+    DISCRIMINATOR_FIELD, ERROR_INVALID_JSON, ProblemDetails, ValidationFailure, camelize, instance_path,
+    json_pointer, topic_error_type,
 };
 use serde_json::{Value, json};
 
@@ -34,22 +34,32 @@ fn keyword_for(issue_type: &str) -> &'static str {
         "too_short" => "minItems",
         "too_long" => "maxItems",
         "extra_forbidden" => "additionalProperties",
-        "uuid_parsing" | "uuid_version" | "url_parsing" | "url_scheme" | "url_syntax_violation"
-        | "url_too_long" | "date_parsing" | "date_from_datetime_parsing" | "datetime_parsing"
-        | "datetime_from_date_parsing" | "time_parsing" | "time_delta_parsing" => "format",
+        "uuid_parsing"
+        | "uuid_version"
+        | "url_parsing"
+        | "url_scheme"
+        | "url_syntax_violation"
+        | "url_too_long"
+        | "date_parsing"
+        | "date_from_datetime_parsing"
+        | "datetime_parsing"
+        | "datetime_from_date_parsing"
+        | "time_parsing"
+        | "time_delta_parsing" => "format",
         "none_required" => "type",
-        other if ["_type", "_parsing", "_from_float"].iter().any(|s| other.ends_with(s)) => "type",
+        other
+            if ["_type", "_parsing", "_from_float"]
+                .iter()
+                .any(|s| other.ends_with(s)) =>
+        {
+            "type"
+        }
         _ => "custom",
     }
 }
 
 /// data is the frame as validated, which pointers are checked against.
-pub(crate) fn validation_payload(
-    format: ErrorFormat,
-    issues: &[Issue],
-    data: &Value,
-    camel: bool,
-) -> Value {
+pub(crate) fn validation_payload(format: ErrorFormat, issues: &[Issue], data: &Value, camel: bool) -> Value {
     if format == ErrorFormat::Pydantic {
         return json!(issues);
     }
@@ -58,7 +68,10 @@ pub(crate) fn validation_payload(
     {
         return json!(ProblemDetails::new(ERROR_INVALID_JSON, first.msg.clone()));
     }
-    let failures = issues.iter().map(|i| validation_failure(i, data, camel)).collect();
+    let failures = issues
+        .iter()
+        .map(|i| validation_failure(i, data, camel))
+        .collect();
     json!(ProblemDetails::validation(failures))
 }
 
