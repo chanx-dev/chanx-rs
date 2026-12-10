@@ -1,0 +1,16 @@
+[package]
+name = "chanx-protocol"
+description = "The chanx wire protocol: envelope, actions, problem details, topic patterns, group names and key casing"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+blake2 = "0.10"
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }

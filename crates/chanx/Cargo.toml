@@ -1,0 +1,42 @@
+[package]
+name = "chanx"
+description = "Typed WebSocket consumers, topics, channel layers and AsyncAPI docs: the chanx protocol for Rust"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[features]
+default = ["macros"]
+macros = ["dep:chanx-macros"]
+# The in-process test client and layer spy.
+testing = []
+# The Redis pub/sub layer, re-exported as chanx::layers::redis.
+redis = ["chanx-layers/redis"]
+
+[dependencies]
+chanx-protocol = { workspace = true }
+chanx-layers = { workspace = true }
+chanx-macros = { workspace = true, optional = true }
+async-trait = { workspace = true }
+futures-util = { workspace = true }
+http = { workspace = true }
+rand = "0.9"
+regex-lite = "0.1"
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time", "rt", "macros"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+chanx = { path = ".", features = ["testing"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
+
+[package.metadata.docs.rs]
+all-features = true

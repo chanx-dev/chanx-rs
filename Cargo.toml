@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "examples/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+repository = "https://github.com/chanx-dev/chanx-rs"
+homepage = "https://chanx.dev"
+authors = ["Huy Nguyen"]
+
+[workspace.dependencies]
+chanx-protocol = { path = "crates/chanx-protocol", version = "0.1.0" }
+chanx-layers = { path = "crates/chanx-layers", version = "0.1.0" }
+chanx-macros = { path = "crates/chanx-macros", version = "0.1.0" }
+chanx = { path = "crates/chanx", version = "0.1.0" }
+chanx-tungstenite = { path = "crates/chanx-tungstenite", version = "0.1.0" }
+chanx-axum = { path = "crates/chanx-axum", version = "0.1.0" }
+chanx-client = { path = "crates/chanx-client", version = "0.1.0" }
+
+async-trait = "0.1"
+futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }
+http = "1"
+schemars = { version = "1", features = ["preserve_order"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+tokio = { version = "1", default-features = false }
+tokio-util = "0.7"
+tracing = "0.1"

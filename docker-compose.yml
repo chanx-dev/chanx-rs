@@ -1,0 +1,10 @@
+# Two Redis servers for the layer tests and interop (the shard ring needs two).
+# Own project and ports, so nothing else on the machine is touched.
+name: chanx-rs
+services:
+  redis-1:
+    image: redis:7-alpine
+    ports: ["6395:6379"]
+  redis-2:
+    image: redis:7-alpine
+    ports: ["6396:6379"]

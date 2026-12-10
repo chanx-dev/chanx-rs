@@ -1,0 +1,17 @@
+[package]
+name = "chanx-example-twin"
+description = "The chanx-interop twin app on chanx-rs, diffed frame by frame against Python and Go"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+chanx = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal"] }
+
+[dev-dependencies]
+chanx = { workspace = true, features = ["testing"] }
