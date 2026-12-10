@@ -1,0 +1,35 @@
+[package]
+name = "chanx-client"
+description = "A typed WebSocket client for chanx servers: requests, pushed frames and topics on tokio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[features]
+# TLS for wss URLs, as tokio-tungstenite names its backends.
+native-tls = ["tokio-tungstenite/native-tls"]
+rustls-tls-native-roots = ["tokio-tungstenite/rustls-tls-native-roots"]
+rustls-tls-webpki-roots = ["tokio-tungstenite/rustls-tls-webpki-roots"]
+
+[dependencies]
+chanx = { workspace = true, default-features = false }
+chanx-protocol = { workspace = true }
+futures-util = { workspace = true }
+percent-encoding = "2"
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync", "rt", "macros", "time", "net"] }
+tokio-tungstenite = "0.28"
+
+[dev-dependencies]
+axum = { version = "0.8", features = ["ws", "tokio", "http1"] }
+chanx = { workspace = true }
+chanx-axum = { path = "../chanx-axum" }
+chanx-example-twin = { path = "../../examples/twin" }
+schemars = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time"] }

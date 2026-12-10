@@ -1,0 +1,24 @@
+[package]
+name = "chanx-codegen"
+description = "Generates a typed Rust client for chanx-client from a chanx AsyncAPI 3 document"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+chanx-protocol = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+axum = { version = "0.8", features = ["ws", "tokio", "http1"] }
+chanx = { workspace = true }
+chanx-axum = { path = "../chanx-axum" }
+chanx-client = { workspace = true }
+chanx-example-twin = { path = "../../examples/twin" }
+schemars = { workspace = true }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time"] }

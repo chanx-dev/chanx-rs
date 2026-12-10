@@ -1,0 +1,64 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {"title": "Kinds", "version": "1"},
+  "channels": {
+    "kinds": {"address": "/ws/kinds/{kind_id}", "title": "kinds", "messages": {"note": {"$ref": "#/components/messages/note"}}},
+    "kinds_feed_topic": {"address": "/ws/kinds/{kind_id}", "title": "kinds_feed_topic",
+      "x-topic": {"name": "feed_topic", "pattern": "feed:{type}:{n}", "parameters": ["type", "n"]}, "messages": {}}
+  },
+  "operations": {
+    "handle_ask": {"action": "receive", "channel": {"$ref": "#/channels/kinds"},
+      "messages": [{"$ref": "#/channels/kinds/messages/ask"}],
+      "reply": {"messages": [{"$ref": "#/channels/kinds/messages/answer"}, {"$ref": "#/channels/kinds/messages/bare"}]}},
+    "handle_feed": {"action": "send", "channel": {"$ref": "#/channels/kinds_feed_topic"},
+      "messages": [{"$ref": "#/channels/kinds_feed_topic/messages/answer"}]}
+  },
+  "components": {
+    "messages": {
+      "ask": {"payload": {"$ref": "#/components/schemas/Ask"}},
+      "answer": {"payload": {"$ref": "#/components/schemas/Answer"}},
+      "bare": {"payload": {"$ref": "#/components/schemas/Bare"}},
+      "note": {"payload": {"$ref": "#/components/schemas/Note"}}
+    },
+    "schemas": {
+      "Ask": {"description": "Ask something.\nTwo lines.\n```\nnot a doctest\n```", "type": "object", "required": ["payload"], "properties": {
+        "action": {"const": "ask", "default": "ask", "type": "string"},
+        "payload": {"$ref": "#/components/schemas/Kinds"}}},
+      "Answer": {"type": "object", "properties": {
+        "action": {"const": "answer", "type": "string"},
+        "payload": {"anyOf": [{"$ref": "#/components/schemas/Kinds"}, {"type": "null"}], "default": null}}},
+      "Bare": {"type": "object", "properties": {
+        "action": {"const": "bare", "type": "string"},
+        "payload": {"type": "null", "default": null}}},
+      "Note": {"type": "object", "properties": {"action": {"const": "note", "type": "string"}, "payload": {"type": "string"}}},
+      "Level": {"enum": ["LOW", "high-ish"], "type": "string"},
+      "Rank": {"enum": [1, 2], "type": "integer"},
+      "Names": {"type": "array", "items": {"type": "string"}},
+      "Tree": {"type": "object", "required": ["label"], "properties": {
+        "label": {"type": "string"},
+        "parent": {"anyOf": [{"$ref": "#/components/schemas/Tree"}, {"type": "null"}], "default": null},
+        "children": {"type": "array", "items": {"$ref": "#/components/schemas/Tree"}, "default": []}}},
+      "Kinds": {"type": "object", "required": ["name", "maybe", "level"], "properties": {
+        "name": {"type": "string", "description": "The name."},
+        "count": {"type": "integer", "default": 3},
+        "ratio": {"type": "number"},
+        "weight": {"type": "number", "default": 1.5},
+        "on": {"type": "boolean", "default": true},
+        "maybe": {"anyOf": [{"type": "string"}, {"type": "null"}]},
+        "later": {"anyOf": [{"type": "integer"}, {"type": "null"}], "default": null},
+        "level": {"$ref": "#/components/schemas/Level"},
+        "fallback": {"$ref": "#/components/schemas/Level", "default": "high-ish"},
+        "rank": {"$ref": "#/components/schemas/Rank"},
+        "tags": {"type": "array", "items": {"type": "string"}, "default": ["a"]},
+        "scores": {"type": "object", "additionalProperties": {"type": "number"}},
+        "extra": {"type": "object"},
+        "either": {"anyOf": [{"type": "string"}, {"type": "integer"}]},
+        "nested": {"type": "object", "properties": {"deep": {"type": "string"}}},
+        "type": {"type": "string", "default": "plain"},
+        "camelCase": {"type": ["string", "null"]},
+        "self": {"type": "boolean", "default": false},
+        "raw": {}
+      }}
+    }
+  }
+}
