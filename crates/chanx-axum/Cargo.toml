@@ -1,0 +1,21 @@
+[package]
+name = "chanx-axum"
+description = "Mount chanx consumers and AsyncAPI docs on an axum router"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+chanx = { workspace = true }
+async-trait = { workspace = true }
+axum = { version = "0.8", default-features = false, features = ["ws"] }
+tokio = { workspace = true, features = ["time"] }
+
+[dev-dependencies]
+axum = { version = "0.8", features = ["ws", "tokio", "http1"] }
+chanx-adapter-tests = { path = "../chanx-adapter-tests" }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal"] }

@@ -74,13 +74,23 @@ fn consumer_info(def: &ConsumerDef, consumer: bool) -> ConsumerInfo {
         emits: def.emits.clone(),
     };
     for handler in &def.order {
+        // A passthrough is documented as the handler Python synthesises for it.
+        let (operation, description) = if handler.passthrough {
+            let name = &handler.input.name;
+            (
+                format!("handle_passthrough_{}", decamelize(name)),
+                Some(format!("Passthrough handler for {name}")),
+            )
+        } else {
+            (handler.method.clone(), handler.op.description.clone())
+        };
         let entry = HandlerInfo {
-            operation: handler.method.clone(),
+            operation,
             action: handler.input.action.to_string(),
             input: handler.input.clone(),
             outputs: handler.outputs.clone(),
             summary: handler.op.summary.clone(),
-            description: handler.op.description.clone(),
+            description,
             tags: handler.op.tags.clone(),
             passthrough: handler.passthrough,
         };

@@ -71,6 +71,9 @@ impl Validator {
     }
 }
 
+/// A numeric keyword: its name, issue type, wording and test.
+type Bound = (&'static str, &'static str, &'static str, fn(f64, f64) -> bool);
+
 struct Walk<'a> {
     root: &'a Value,
     loc: Vec<Value>,
@@ -280,7 +283,7 @@ impl Walk<'_> {
 
     fn check_number(&mut self, schema: &Map<String, Value>, n: &Number) {
         let Some(value) = n.as_f64() else { return };
-        let bounds: [(&str, &str, &str, fn(f64, f64) -> bool); 4] = [
+        let bounds: [Bound; 4] = [
             ("minimum", "greater_than_equal", "greater than or equal to", |v, b| v >= b),
             ("exclusiveMinimum", "greater_than", "greater than", |v, b| v > b),
             ("maximum", "less_than_equal", "less than or equal to", |v, b| v <= b),

@@ -190,7 +190,7 @@ impl RoomTopic {
         ctx.send(RosterMessage { payload }).await
     }
 
-    #[ws_handler(replies(RoomEvent))]
+    #[ws_handler]
     async fn handle_post(&self, ctx: &Context, message: PostMessage) -> chanx::Result<()> {
         ctx.broadcast_topic(RoomEvent { payload: message.payload }).await
     }

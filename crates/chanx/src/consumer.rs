@@ -456,7 +456,7 @@ macro_rules! handler_methods {
 /// use chanx::{ConsumerBuilder, Context, PingMessage, PongMessage};
 ///
 /// let consumer = ConsumerBuilder::new("PingConsumer")
-///     .on(|_ctx: Context, _m: PingMessage| async { chanx::Result::Ok(PongMessage) });
+///     .on(|_ctx: Context, _m: PingMessage| async { Ok::<_, chanx::Error>(PongMessage) });
 /// # let _ = consumer;
 /// ```
 pub struct ConsumerBuilder {

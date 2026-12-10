@@ -1,0 +1,22 @@
+[package]
+name = "chanx-salvo"
+description = "Mount chanx consumers and AsyncAPI docs on a salvo router"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.95"
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+chanx = { workspace = true }
+async-trait = { workspace = true }
+http = { workspace = true }
+salvo = { version = "1", default-features = false, features = ["websocket"] }
+tokio = { workspace = true, features = ["time"] }
+
+[dev-dependencies]
+salvo = { version = "1", default-features = false, features = ["websocket", "server", "http1"] }
+chanx-adapter-tests = { path = "../chanx-adapter-tests" }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net"] }

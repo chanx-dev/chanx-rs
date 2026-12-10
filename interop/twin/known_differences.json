@@ -1,0 +1,42 @@
+{
+  "h send {\"action\":\"echo\",\"topic\":\"room:lobby\",\"ref\":\"lx\",\"payload\":{\"body\":\"x\",\"likes\":\"3\"}}": {
+    "note": "payloads are validated strictly; Pydantic's lax mode coerces the string \"3\" into an int, chanx-rs rejects it (int_type). Envelope ints stay lax on both sides.",
+    "python": {
+      "h": [
+        {
+          "action": "posted",
+          "payload": {
+            "author": "anonymous",
+            "body": "x",
+            "likes": 3
+          },
+          "ref": "lx",
+          "topic": "room:lobby",
+          "version": 1
+        }
+      ]
+    },
+    "rust": {
+      "h": [
+        {
+          "action": "error",
+          "payload": {
+            "type": "https://chanx.dev/errors/validation-failed",
+            "title": "Message failed validation",
+            "detail": "1 validation error",
+            "errors": [
+              {
+                "keyword": "type",
+                "pointer": "/payload/likes",
+                "detail": "Input should be a valid integer"
+              }
+            ]
+          },
+          "ref": "lx",
+          "topic": "room:lobby",
+          "version": 1
+        }
+      ]
+    }
+  }
+}

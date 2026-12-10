@@ -2,6 +2,7 @@
 //! document Python chanx emits, so the existing client generators read it.
 
 mod generate;
+mod schema;
 mod yaml;
 
 use serde_json::Value;
@@ -20,13 +21,33 @@ pub struct Server {
     pub description: Option<String>,
 }
 
+impl Server {
+    pub fn new(name: impl Into<String>, host: impl Into<String>, protocol: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            host: host.into(),
+            protocol: protocol.into(),
+            description: None,
+        }
+    }
+
+    pub fn description(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+}
+
 /// The document's `info` and servers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Info {
     pub title: String,
     pub version: String,
     pub description: Option<String>,
+    /// Without servers the document lists `localhost:8000` over `ws`.
     pub servers: Vec<Server>,
+    /// Camelizes channel, operation and message names and schema properties,
+    /// for an engine that camelizes its frames.
+    pub camelize: bool,
 }
 
 impl Default for Info {
@@ -36,6 +57,7 @@ impl Default for Info {
             version: "1.0.0".to_string(),
             description: None,
             servers: Vec::new(),
+            camelize: false,
         }
     }
 }
@@ -56,6 +78,11 @@ impl Info {
 
     pub fn server(mut self, server: Server) -> Self {
         self.servers.push(server);
+        self
+    }
+
+    pub fn camelize(mut self, on: bool) -> Self {
+        self.camelize = on;
         self
     }
 }

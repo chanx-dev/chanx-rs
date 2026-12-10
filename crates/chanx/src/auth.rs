@@ -38,6 +38,11 @@ impl AuthError {
         Self::new(403, non_empty(detail.into(), "Forbidden"))
     }
 
+    /// The JSON body adapters answer a rejected handshake with: `{"detail": "..."}`.
+    pub fn body(&self) -> String {
+        serde_json::json!({"detail": self.detail}).to_string()
+    }
+
     /// Closes a failed authentication with 4000 + a 4xx or 5xx status (4401,
     /// 4403, 4500), else 4401, so a client can stop reconnecting.
     pub fn close_code(&self) -> u16 {

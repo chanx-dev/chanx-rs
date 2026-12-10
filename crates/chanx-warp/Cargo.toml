@@ -1,0 +1,22 @@
+[package]
+name = "chanx-warp"
+description = "Mount chanx consumers and AsyncAPI docs as warp filters"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+chanx = { workspace = true }
+async-trait = { workspace = true }
+futures-util = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+warp = { version = "0.4", default-features = false, features = ["websocket"] }
+
+[dev-dependencies]
+chanx-adapter-tests = { path = "../chanx-adapter-tests" }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal"] }
+warp = { version = "0.4", features = ["websocket", "server"] }

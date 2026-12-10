@@ -305,6 +305,15 @@ pub struct Route {
     user_from: Option<AuthFn>,
 }
 
+impl std::fmt::Debug for Route {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Route")
+            .field("path", &self.path)
+            .field("consumer", &self.def.type_name)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Route {
     /// The pattern as given, "/ws/chat/{room}": AsyncAPI's channel address.
     pub fn path(&self) -> &str {

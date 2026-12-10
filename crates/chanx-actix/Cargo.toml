@@ -1,0 +1,23 @@
+[package]
+name = "chanx-actix"
+description = "Mount chanx consumers and AsyncAPI docs on an actix-web app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+
+[dependencies]
+chanx = { workspace = true }
+async-trait = { workspace = true }
+actix-web = { version = "4", default-features = false }
+actix-ws = "0.4"
+futures-util = { workspace = true }
+http = { workspace = true }
+tokio = { workspace = true, features = ["macros", "sync", "time"] }
+
+[dev-dependencies]
+actix-web = { version = "4", default-features = false, features = ["macros"] }
+chanx-adapter-tests = { path = "../chanx-adapter-tests" }

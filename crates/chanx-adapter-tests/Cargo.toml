@@ -1,0 +1,16 @@
+[package]
+name = "chanx-adapter-tests"
+description = "The suite every chanx framework adapter passes, over a real socket"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+chanx = { workspace = true }
+futures-util = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["net", "io-util", "time", "macros", "rt"] }
+tokio-tungstenite = "0.28"
