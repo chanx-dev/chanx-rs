@@ -16,7 +16,8 @@ rustls-tls-native-roots = ["tokio-tungstenite/rustls-tls-native-roots"]
 rustls-tls-webpki-roots = ["tokio-tungstenite/rustls-tls-webpki-roots"]
 
 [dependencies]
-chanx = { workspace = true, default-features = false }
+# Not inherited: a member cannot turn off the default features of a workspace dependency.
+chanx = { path = "../chanx", version = "0.1.0", default-features = false }
 chanx-protocol = { workspace = true }
 futures-util = { workspace = true }
 percent-encoding = "2"

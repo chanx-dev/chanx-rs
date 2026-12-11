@@ -82,20 +82,26 @@ async def python_to_rust(impl: str, hosts: list[str], fmt: str, py_keys: list[st
     ready = (await asyncio.wait_for(proc.stdout.readline(), 5)).decode().split()
     rs_channel = ready[1]
     py = layer(impl, hosts, fmt, py_keys)
-    expected = []
     for msg in MESSAGES:
         await py.group_send(group, msg)
         await py.send(rs_channel, msg)
-        expected += [msg, msg]
+    # The group and the channel can live on different shards, so only the order within
+    # each of the two streams is guaranteed, not how they interleave.
+    streams = [0, 0]
     problems = []
-    for want in expected:
+    for _ in range(2 * len(MESSAGES)):
         line = (await asyncio.wait_for(proc.stdout.readline(), 6)).decode().strip()
         if line == "TIMEOUT" or not line:
             problems.append("rust received nothing")
             break
         got = json.loads(line)
-        if got != typed(want):
-            problems.append(f"rust got {line}\n          want {json.dumps(typed(want))}")
+        ahead, behind = max(streams), min(streams)
+        if ahead < len(MESSAGES) and got == typed(MESSAGES[ahead]):
+            streams[streams.index(ahead)] += 1
+        elif got == typed(MESSAGES[behind]):
+            streams[streams.index(behind)] += 1
+        else:
+            problems.append(f"rust got {line}\n          want {json.dumps(typed(MESSAGES[behind]))}")
     await proc.wait()
     await py.flush()
     return problems

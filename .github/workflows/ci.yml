@@ -4,6 +4,14 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -39,15 +47,25 @@ jobs:
         run: cargo test --workspace --all-features
 
   msrv:
-    name: msrv (core crates on 1.88)
+    name: msrv (${{ matrix.name }} on ${{ matrix.rust }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: published crates
+            rust: '1.88'
+            packages: --workspace --exclude chanx-salvo --exclude chanx-docs-check
+          - name: chanx-salvo
+            rust: '1.95'
+            packages: -p chanx-salvo
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: '1.88'
+          toolchain: ${{ matrix.rust }}
       - uses: Swatinem/rust-cache@v2
-      - run: cargo check -p chanx-protocol -p chanx-layers -p chanx -p chanx-axum -p chanx-client --all-features
+      - run: cargo check --locked ${{ matrix.packages }} --all-features
 
   interop:
     name: interop with Python chanx

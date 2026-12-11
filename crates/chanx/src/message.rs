@@ -267,39 +267,57 @@ macro_rules! unit_message {
 
 unit_message!(
     /// Asks the server for a [`PongMessage`].
-    PingMessage, "ping", "Simple ping message to check WebSocket connection status."
+    PingMessage,
+    "ping",
+    "Simple ping message to check WebSocket connection status."
 );
 unit_message!(
     /// Answers a [`PingMessage`].
-    PongMessage, "pong", "Simple pong message response to ping requests."
+    PongMessage,
+    "pong",
+    "Simple pong message response to ping requests."
 );
 unit_message!(
     /// Sent after a frame was fully processed, when `send_completion` is on.
-    CompleteMessage, "complete", "Confirmation message indicating processing is complete."
+    CompleteMessage,
+    "complete",
+    "Confirmation message indicating processing is complete."
 );
 unit_message!(
     /// Follows a forwarded group message, when `send_completion` is on.
-    GroupCompleteMessage, "group_complete", "Confirmation message indicating group message processing is complete."
+    GroupCompleteMessage,
+    "group_complete",
+    "Confirmation message indicating group message processing is complete."
 );
 unit_message!(
     /// Follows a processed channel event, when `send_completion` is on.
-    EventCompleteMessage, "event_complete", "Confirmation message indicating event processing is complete."
+    EventCompleteMessage,
+    "event_complete",
+    "Confirmation message indicating event processing is complete."
 );
 unit_message!(
     /// Asks to subscribe to the topic named by the frame.
-    SubscribeMessage, "subscribe", "Ask to subscribe to the topic named by the frame."
+    SubscribeMessage,
+    "subscribe",
+    "Ask to subscribe to the topic named by the frame."
 );
 unit_message!(
     /// Confirms a subscription.
-    SubscribedMessage, "subscribed", "Confirm a subscription."
+    SubscribedMessage,
+    "subscribed",
+    "Confirm a subscription."
 );
 unit_message!(
     /// Asks to unsubscribe from the topic named by the frame.
-    UnsubscribeMessage, "unsubscribe", "Ask to unsubscribe from the topic named by the frame."
+    UnsubscribeMessage,
+    "unsubscribe",
+    "Ask to unsubscribe from the topic named by the frame."
 );
 unit_message!(
     /// Confirms an unsubscription.
-    UnsubscribedMessage, "unsubscribed", "Confirm an unsubscription."
+    UnsubscribedMessage,
+    "unsubscribed",
+    "Confirm an unsubscription."
 );
 
 /// Communicates issues to the client: a [`ProblemDetails`], or with
