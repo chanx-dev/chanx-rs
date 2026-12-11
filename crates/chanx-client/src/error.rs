@@ -1,4 +1,5 @@
 use std::fmt;
+use std::time::Duration;
 
 use chanx_protocol::ProblemDetails;
 use serde_json::Value;
@@ -8,6 +9,7 @@ use crate::frame::Frame;
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum Error {
     /// A URL, path parameter or header the builder cannot use.
     #[error("chanx: {0}")]
@@ -23,6 +25,9 @@ pub enum Error {
     Decode(#[from] DecodeError),
     #[error(transparent)]
     Closed(#[from] Closed),
+    /// No reply came within the request's timeout.
+    #[error("chanx: no reply within {0:?}")]
+    Timeout(Duration),
 }
 
 impl Error {

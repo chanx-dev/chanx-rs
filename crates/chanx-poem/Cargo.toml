@@ -1,6 +1,10 @@
 [package]
 name = "chanx-poem"
 description = "Mount chanx consumers and AsyncAPI docs on a poem route"
+readme = "README.md"
+documentation = "https://docs.rs/chanx-poem"
+keywords = ["chanx", "websocket", "poem", "asyncapi", "realtime"]
+categories = ["web-programming::websocket", "asynchronous"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

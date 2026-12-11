@@ -1,6 +1,10 @@
 [package]
 name = "chanx"
 description = "Typed WebSocket consumers, topics, channel layers and AsyncAPI docs: the chanx protocol for Rust"
+readme = "README.md"
+documentation = "https://docs.rs/chanx"
+keywords = ["websocket", "asyncapi", "channels", "realtime", "pubsub"]
+categories = ["web-programming::websocket", "asynchronous", "network-programming"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,6 +20,9 @@ macros = ["dep:chanx-macros"]
 testing = []
 # The Redis pub/sub layer, re-exported as chanx::layers::redis.
 redis = ["chanx-layers/redis"]
+# TLS (rediss://) and Sentinel for the Redis layers.
+redis-tls = ["redis", "chanx-layers/redis-tls"]
+redis-sentinel = ["redis", "chanx-layers/redis-sentinel"]
 
 [dependencies]
 chanx-protocol = { workspace = true }

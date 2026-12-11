@@ -13,13 +13,13 @@ use crate::vectors;
 
 /// Held shared by every test that talks to Redis, and exclusively by the one
 /// that kills connections.
-static REDIS: RwLock<()> = RwLock::const_new(());
+pub(super) static REDIS: RwLock<()> = RwLock::const_new(());
 
 const WAIT: Duration = Duration::from_secs(3);
 
 /// The Redis servers to test against (CHANX_RS_REDIS, the docker compose pair
 /// by default), or None with a note when they are not reachable.
-async fn hosts() -> Option<Vec<String>> {
+pub(super) async fn hosts() -> Option<Vec<String>> {
     let hosts = std::env::var("CHANX_RS_REDIS")
         .ok()
         .filter(|hosts| !hosts.is_empty())
@@ -34,7 +34,7 @@ async fn hosts() -> Option<Vec<String>> {
     Some(hosts)
 }
 
-async fn admin(host: &str) -> std::result::Result<redis::aio::MultiplexedConnection, String> {
+pub(super) async fn admin(host: &str) -> std::result::Result<redis::aio::MultiplexedConnection, String> {
     let client = redis::Client::open(host).map_err(|e| e.to_string())?;
     match timeout(Duration::from_secs(1), client.get_multiplexed_async_connection()).await {
         Ok(connected) => connected.map_err(|e| e.to_string()),
@@ -50,12 +50,12 @@ async fn ping(host: &str) -> std::result::Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
-async fn shared() -> Option<(RwLockReadGuard<'static, ()>, Vec<String>)> {
+pub(super) async fn shared() -> Option<(RwLockReadGuard<'static, ()>, Vec<String>)> {
     let guard = REDIS.read().await;
     Some((guard, hosts().await?))
 }
 
-fn unique_prefix() -> String {
+pub(super) fn unique_prefix() -> String {
     format!("test{}", &random_suffix()[..16])
 }
 
@@ -70,7 +70,7 @@ async fn layer(options: RedisPubSubOptions) -> RedisPubSubLayer {
         .unwrap()
 }
 
-fn message(value: Value) -> Message {
+pub(super) fn message(value: Value) -> Message {
     value.as_object().cloned().expect("an object")
 }
 
@@ -166,6 +166,207 @@ async fn suite_json_fernet() {
         ..Default::default()
     })
     .await;
+}
+
+#[tokio::test]
+async fn suite_sharded_one_shard() {
+    suite(|hosts| RedisPubSubOptions {
+        hosts: hosts[..1].to_vec(),
+        sharded: true,
+        ..Default::default()
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn suite_sharded_two_shards() {
+    suite(|hosts| RedisPubSubOptions {
+        hosts,
+        sharded: true,
+        symmetric_encryption_keys: vec!["k1".to_string()],
+        ..Default::default()
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn suite_ready_clients() {
+    suite(|hosts| RedisPubSubOptions {
+        hosts: vec!["redis://ignored.invalid:1".to_string()],
+        clients: hosts
+            .iter()
+            .map(|host| redis::Client::open(host.as_str()).unwrap().into())
+            .collect(),
+        ..Default::default()
+    })
+    .await;
+}
+
+/// Sharded messages travel as SPUBLISH, apart from the plain channels of the
+/// same name, and unsubscribing does not disturb the connection.
+#[tokio::test]
+async fn sharded_wire() {
+    let Some((_guard, hosts)) = shared().await else {
+        return;
+    };
+    let options = RedisPubSubOptions {
+        hosts: hosts[..1].to_vec(),
+        prefix: unique_prefix(),
+        sharded: true,
+        ..Default::default()
+    };
+    let sharded = layer(options.clone()).await;
+    let plain = layer(RedisPubSubOptions {
+        sharded: false,
+        ..options.clone()
+    })
+    .await;
+    let channel = sharded.new_channel("specific.").await.unwrap();
+    let other = plain.new_channel("specific.").await.unwrap();
+    sharded.group_add("room", &channel).await.unwrap();
+    plain.group_add("room", &other).await.unwrap();
+
+    let mut admin = admin(&hosts[0]).await.unwrap();
+    let subscribed = |admin: &mut redis::aio::MultiplexedConnection| {
+        let mut numsub = redis::cmd("PUBSUB");
+        numsub
+            .arg("SHARDNUMSUB")
+            .arg(format!("{}__group__room", options.prefix));
+        let mut admin = admin.clone();
+        async move {
+            let (_, count): (String, i64) = numsub.query_async(&mut admin).await.unwrap();
+            count
+        }
+    };
+    assert_eq!(subscribed(&mut admin).await, 1);
+
+    sharded
+        .group_send("room", message(json!({"type": "sharded"})))
+        .await
+        .unwrap();
+    assert_eq!(receive(&sharded, &channel).await["type"], "sharded");
+    let quiet = timeout(Duration::from_millis(150), plain.receive(&other)).await;
+    assert!(quiet.is_err(), "a sharded message reached SUBSCRIBE: {quiet:?}");
+
+    // Leave and join again, several times over the same connection.
+    for round in 0..5 {
+        sharded.group_discard("room", &channel).await.unwrap();
+        sharded.group_add("room", &channel).await.unwrap();
+        sharded
+            .group_send("room", message(json!({"type": "again", "round": round})))
+            .await
+            .unwrap();
+        assert_eq!(receive(&sharded, &channel).await["round"], round);
+    }
+    sharded.group_discard("room", &channel).await.unwrap();
+    let deadline = Instant::now() + WAIT;
+    while subscribed(&mut admin).await != 0 {
+        assert!(Instant::now() < deadline, "SUNSUBSCRIBE never reached Redis");
+        sleep(Duration::from_millis(10)).await;
+    }
+}
+
+#[tokio::test]
+async fn tls_hosts() {
+    let options = RedisPubSubOptions {
+        hosts: vec!["rediss://localhost:1".to_string()],
+        ..Default::default()
+    };
+    let built = RedisPubSubLayer::new(options).await;
+    #[cfg(feature = "redis-tls")]
+    assert!(built.is_ok(), "{:?}", built.err());
+    #[cfg(not(feature = "redis-tls"))]
+    assert!(
+        matches!(&built, Err(LayerError::Backend(reason)) if reason.contains("`redis-tls` feature")),
+        "{:?}",
+        built.err()
+    );
+}
+
+/// Against the optional TLS server of docker compose (CHANX_RS_REDIS_TLS), whose
+/// certificate is self-signed: it is refused unless the URL asks otherwise.
+#[cfg(feature = "redis-tls")]
+#[tokio::test]
+async fn suite_tls() {
+    let host = std::env::var("CHANX_RS_REDIS_TLS")
+        .ok()
+        .filter(|host| !host.is_empty())
+        .unwrap_or_else(|| "rediss://localhost:6397".to_string());
+    let insecure = format!("{host}/#insecure");
+    let _guard = REDIS.read().await;
+    // Opening a layer first installs the crypto provider the probe needs too.
+    let strict = layer(RedisPubSubOptions {
+        hosts: vec![host.clone()],
+        subscribe_timeout: Duration::from_millis(500),
+        ..Default::default()
+    })
+    .await;
+    if let Err(reason) = ping(&insecure).await {
+        eprintln!("skipped: no TLS Redis at {host} (docker compose --profile tls up -d): {reason}");
+        return;
+    }
+    let refused = strict.new_channel("specific.").await;
+    assert!(
+        matches!(refused, Err(LayerError::Backend(_))),
+        "an unknown certificate was accepted: {refused:?}"
+    );
+    crate::testing::run(|| async {
+        let options = RedisPubSubOptions {
+            hosts: vec![insecure.clone()],
+            ..Default::default()
+        };
+        Arc::new(layer(options).await) as Arc<dyn Layer>
+    })
+    .await;
+}
+
+/// Against the optional Sentinel of docker compose (CHANX_RS_REDIS_SENTINEL,
+/// master "mymaster").
+#[cfg(feature = "redis-sentinel")]
+#[tokio::test]
+async fn suite_sentinel() {
+    let sentinel = std::env::var("CHANX_RS_REDIS_SENTINEL")
+        .ok()
+        .filter(|host| !host.is_empty())
+        .unwrap_or_else(|| "redis://localhost:26398".to_string());
+    let _guard = REDIS.read().await;
+    if let Err(reason) = ping(&sentinel).await {
+        eprintln!("skipped: no Sentinel at {sentinel} (docker compose --profile sentinel up -d): {reason}");
+        return;
+    }
+    let master = || {
+        RedisHost::sentinel(RedisSentinelOptions {
+            sentinels: vec![sentinel.clone()],
+            master_name: "mymaster".to_string(),
+            ..Default::default()
+        })
+        .unwrap()
+    };
+    for sharded in [false, true] {
+        crate::testing::run(|| async {
+            let options = RedisPubSubOptions {
+                clients: vec![master()],
+                sharded,
+                ..Default::default()
+            };
+            Arc::new(layer(options).await) as Arc<dyn Layer>
+        })
+        .await;
+    }
+    let unknown = RedisHost::sentinel(RedisSentinelOptions {
+        sentinels: vec![sentinel.clone()],
+        master_name: "nobody".to_string(),
+        ..Default::default()
+    })
+    .unwrap();
+    let lost = layer(RedisPubSubOptions {
+        clients: vec![unknown],
+        subscribe_timeout: Duration::from_millis(500),
+        ..Default::default()
+    })
+    .await;
+    let sent = lost.send("asgispecific.x", message(json!({"type": "x"}))).await;
+    assert!(matches!(sent, Err(LayerError::Backend(_))), "{sent:?}");
 }
 
 /// What other implementations see on the wire, and what they put on it.
@@ -460,6 +661,15 @@ async fn pubsub_clients(connection: &mut redis::aio::MultiplexedConnection) -> H
 /// resubscribes, reports it, and delivers again.
 #[tokio::test]
 async fn reconnect() {
+    reconnects(false).await;
+}
+
+#[tokio::test]
+async fn reconnect_sharded() {
+    reconnects(true).await;
+}
+
+async fn reconnects(sharded: bool) {
     // Exclusive, so the connection that appears below is this layer's.
     let _guard = REDIS.write().await;
     let Some(hosts) = hosts().await else {
@@ -471,6 +681,7 @@ async fn reconnect() {
     let reconnects = Arc::new(AtomicUsize::new(0));
     let layer = layer(RedisPubSubOptions {
         hosts: hosts[..1].to_vec(),
+        sharded,
         on_reconnect: Some(Arc::new({
             let reconnects = reconnects.clone();
             move |_| {

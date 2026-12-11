@@ -1,4 +1,4 @@
-//! The test of docs/: every Rust snippet of the pages compiles (and the
+//! The test of docs/ and of the crate READMEs: every Rust snippet compiles (and the
 //! runnable ones run) as a doctest, and tests/ assert the frames the pages show.
 //!
 //! ```text
@@ -64,4 +64,30 @@ pages! {
     ReferenceProtocol = "reference/protocol.md",
     ReferenceClients = "reference/clients.md",
     ReferenceDifferences = "reference/differences.md",
+}
+
+macro_rules! readmes {
+    ($($name:ident = $krate:literal),* $(,)?) => {$(
+        #[cfg(doctest)]
+        #[doc = include_str!(concat!("../../", $krate, "/README.md"))]
+        #[allow(dead_code)]
+        struct $name;
+    )*};
+}
+
+// The example each published crate shows on crates.io.
+readmes! {
+    ReadmeChanx = "chanx",
+    ReadmeProtocol = "chanx-protocol",
+    ReadmeLayers = "chanx-layers",
+    ReadmeMacros = "chanx-macros",
+    ReadmeAxum = "chanx-axum",
+    ReadmeActix = "chanx-actix",
+    ReadmeWarp = "chanx-warp",
+    ReadmePoem = "chanx-poem",
+    ReadmeSalvo = "chanx-salvo",
+    ReadmeRocket = "chanx-rocket",
+    ReadmeHyper = "chanx-hyper",
+    ReadmeClient = "chanx-client",
+    ReadmeCodegen = "chanx-codegen",
 }

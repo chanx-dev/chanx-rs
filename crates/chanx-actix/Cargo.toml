@@ -1,6 +1,10 @@
 [package]
 name = "chanx-actix"
 description = "Mount chanx consumers and AsyncAPI docs on an actix-web app"
+readme = "README.md"
+documentation = "https://docs.rs/chanx-actix"
+keywords = ["chanx", "websocket", "actix-web", "asyncapi", "realtime"]
+categories = ["web-programming::websocket", "asynchronous"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

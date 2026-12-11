@@ -18,15 +18,17 @@ the layer. `ctx.broadcast` sends to the group, the layer delivers to each member
 channel, and each connection's reader writes the frame to its socket. With a layer that
 spans processes, the members can be connected to different servers.
 
-Layers are fire and forget. A message is delivered at most once, nothing is stored for
-a receiver that is away, and a full channel drops or refuses the message.
+Layers are fire and forget. A message is delivered at most once, and a full channel
+drops or refuses the message. Only the Redis queue layer stores a message for a receiver
+that is away, and only until the message expires.
 
-There are two backends:
+There are three backends:
 
 | Layer | Reaches | Use it for |
 | --- | --- | --- |
 | [`InMemoryLayer`](in-memory.md) | one process | development, tests, a single-process server |
 | [`RedisPubSubLayer`](redis.md) | every process on the same Redis, in any language chanx supports | more than one process, workers that push to sockets |
+| [`RedisQueueLayer`](redis.md#how-the-queue-layer-works) | every process on the same Redis that runs the queue layer of channels_redis or fast-channels | sharing a Redis with a Python server set up with `RedisChannelLayer`, work queues |
 
 ## Give an engine a layer
 
@@ -48,7 +50,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The layers are re-exported as `chanx::layers`. The Redis layer needs the `redis` feature:
+The layers are re-exported as `chanx::layers`. The Redis layers need the `redis` feature:
 
 ```toml
 [dependencies]
@@ -151,7 +153,7 @@ fail with `LayerError::InvalidName`.
 | --- | --- |
 | `ChannelFull` | the channel holds as many messages as its capacity allows |
 | `InvalidName(_)` | a channel or group name the layers do not accept |
-| `NotLocal(_)` | `receive` or `group_add` on a channel this layer instance did not create |
+| `NotLocal(_)` | `receive` on a channel this layer instance did not create, or `group_add` of one on a layer that keeps its members in the process |
 | `Closed` | the layer was closed |
 | `UnknownAlias(_)` | no layer under that alias in a `Layers` set |
 | `Backend(_)` | a failure of Redis or of a serializer |
@@ -193,7 +195,7 @@ async fn main() -> chanx_layers::Result<()> {
 }
 ```
 
-The same code runs on `RedisPubSubLayer`, across processes.
+The same code runs on `RedisPubSubLayer` and `RedisQueueLayer`, across processes.
 
 A plain worker does not have to build the messages chanx puts on a layer by hand:
 `chanx::Publisher` needs the layers only. See

@@ -1,6 +1,7 @@
-//! Drives the Rust Redis layer from interop/layers.py.
+//! Drives the Rust Redis layers from interop/layers.py.
 //!
 //! ```text
+//! layerpeer -layer pubsub|queue ...    the layer to use, pubsub by default
 //! layerpeer -mode recv -group g -n 2   prints "READY <channel>", then one typed JSON line per message
 //! layerpeer -mode send -group g -msg '{...}'      group_send
 //! layerpeer -mode send -channel c -msg '{...}'    send
@@ -8,7 +9,7 @@
 
 use std::time::Duration;
 
-use chanx_layers::redis::{RedisPubSubLayer, RedisPubSubOptions};
+use chanx_layers::redis::{RedisPubSubLayer, RedisPubSubOptions, RedisQueueLayer, RedisQueueOptions};
 use chanx_layers::{Layer, Message};
 use serde_json::{Map, Value, json};
 
@@ -50,14 +51,31 @@ fn typed(v: Value) -> Value {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let options = RedisPubSubOptions {
-        hosts: list("hosts"),
-        prefix: flag("prefix").unwrap_or_else(|| "asgi".to_string()),
-        serializer_format: flag("format").unwrap_or_else(|| "msgpack".to_string()),
-        symmetric_encryption_keys: list("keys"),
-        ..RedisPubSubOptions::default()
+    let prefix = flag("prefix").unwrap_or_else(|| "asgi".to_string());
+    let serializer_format = flag("format").unwrap_or_else(|| "msgpack".to_string());
+    let layer: Box<dyn Layer> = match flag("layer").as_deref().unwrap_or("pubsub") {
+        "pubsub" => Box::new(
+            RedisPubSubLayer::new(RedisPubSubOptions {
+                hosts: list("hosts"),
+                prefix,
+                serializer_format,
+                symmetric_encryption_keys: list("keys"),
+                ..RedisPubSubOptions::default()
+            })
+            .await?,
+        ),
+        "queue" => Box::new(
+            RedisQueueLayer::new(RedisQueueOptions {
+                hosts: list("hosts"),
+                prefix,
+                serializer_format,
+                symmetric_encryption_keys: list("keys"),
+                ..RedisQueueOptions::default()
+            })
+            .await?,
+        ),
+        other => return Err(format!("-layer must be pubsub or queue, not {other}").into()),
     };
-    let layer = RedisPubSubLayer::new(options).await?;
     match flag("mode").as_deref().unwrap_or("recv") {
         "send" => {
             let message: Map<String, Value> =

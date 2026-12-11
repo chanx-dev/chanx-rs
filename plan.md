@@ -185,18 +185,18 @@ All four phases are done as of 2026-12-11.
 | --- | --- |
 | Golden vectors from Python (group names, patterns, pyhumps, shard ring, msgpack, JSON, Fernet) | all pass |
 | Differential test against Python chanx 2.15.1 (`interop/twin/diff.py`) | 66 of 67 steps identical, 1 known difference (strict payloads) |
-| Redis layer matrix against fast-channels and channels_redis (`interop/layers.py`) | 36 of 36 |
+| Redis layer matrix against fast-channels and channels_redis, pub/sub and queue layers (`interop/layers.py`) | 72 of 72 |
 | Python and Rust servers on one Redis, then two Rust servers (`interop/twin/cross.py`) | 10 of 10, both |
 | AsyncAPI document of the twin against Python's | equal after 3 justified normalisations; `@chanx-js/codegen` output byte-identical |
 | Adapter suite | axum, actix-web, warp, poem, salvo, Rocket, hyper |
 
 ## 8. Not done
 
-- The Redis queue layer (`RedisChannelLayer`), Redis Sentinel and sharded pub/sub, `rediss://`.
-- A per-adapter option to select a WebSocket subprotocol, which a browser needs before
-  `auth::subprotocol_token` is usable from it.
-- Extra security schemes on `asyncapi::Info`; the default value of a
-  `#[message(default)]` payload in the document.
-- Reconnect and request timeouts in `chanx-client`; a `crate = "..."` option on
-  `derive(Message)` so a client-only crate need not depend on `chanx`.
-- A docs site generator, a benchmark entry, release automation and crates.io publishing.
+- Sharded pub/sub on a Redis cluster with several masters: redirections are not followed,
+  so it works on standalone servers only.
+- A heartbeat and a dial timeout in `chanx-client`.
+- `chanx-client` still depends on `chanx` for the `Message` trait; `derive(Message)` takes
+  `crate = "..."`, but the client does not re-export the derive yet.
+- A chanx-rs wordmark, favicon and social card for the docs site.
+- The first crates.io publish, the Pages setup for `rs.chanx.dev` and making the repo
+  public: see RELEASING.md.

@@ -1,6 +1,10 @@
 [package]
 name = "chanx-protocol"
 description = "The chanx wire protocol: envelope, actions, problem details, topic patterns, group names and key casing"
+readme = "README.md"
+documentation = "https://docs.rs/chanx-protocol"
+keywords = ["chanx", "websocket", "protocol"]
+categories = ["web-programming::websocket"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

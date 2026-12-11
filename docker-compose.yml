@@ -8,3 +8,39 @@ services:
   redis-2:
     image: redis:7-alpine
     ports: ["6396:6379"]
+  # Optional, for the rediss:// tests: `docker compose --profile tls up -d`.
+  # TLS only, on a self-signed certificate made at start.
+  redis-tls:
+    image: redis:7-alpine
+    profiles: [tls]
+    ports: ["6397:6379"]
+    command:
+      - sh
+      - -c
+      - |
+        apk add --no-cache openssl >/dev/null &&
+        openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -subj /CN=localhost \
+          -addext subjectAltName=DNS:localhost,IP:127.0.0.1 \
+          -keyout /tmp/redis.key -out /tmp/redis.crt 2>/dev/null &&
+        chmod 644 /tmp/redis.key &&
+        exec redis-server --port 0 --tls-port 6379 --tls-auth-clients no \
+          --tls-cert-file /tmp/redis.crt --tls-key-file /tmp/redis.key
+  # Optional, for the Sentinel tests: `docker compose --profile sentinel up -d`.
+  # The Sentinel shares the master's network, so the address it announces
+  # (127.0.0.1:6398) is also the one published to the host.
+  redis-master:
+    image: redis:7-alpine
+    profiles: [sentinel]
+    ports: ["6398:6398", "26398:26398"]
+    command: redis-server --port 6398
+  redis-sentinel:
+    image: redis:7-alpine
+    profiles: [sentinel]
+    network_mode: service:redis-master
+    depends_on: [redis-master]
+    command:
+      - sh
+      - -c
+      - |
+        printf 'port 26398\nsentinel monitor mymaster 127.0.0.1 6398 1\n' > /tmp/sentinel.conf &&
+        exec redis-sentinel /tmp/sentinel.conf

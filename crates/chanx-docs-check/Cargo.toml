@@ -9,6 +9,7 @@ publish = false
 [dependencies]
 chanx = { workspace = true, features = ["testing", "redis"] }
 chanx-layers = { workspace = true, features = ["redis", "testing"] }
+chanx-protocol = { workspace = true }
 chanx-axum = { workspace = true }
 chanx-actix = { path = "../chanx-actix" }
 chanx-warp = { path = "../chanx-warp" }

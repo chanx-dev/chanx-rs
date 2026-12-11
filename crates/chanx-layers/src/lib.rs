@@ -2,9 +2,11 @@
 //! the operations of Django Channels' layers.
 //!
 //! The crate never depends on chanx, so it can be used on its own: fan-out
-//! between replicas, or a worker pushing to the web tier. The Redis backend
-//! (feature `redis`) is wire-compatible with channels_redis, fast-channels and
-//! the Go and Node layers, so processes in any language can share one Redis.
+//! between replicas, or a worker pushing to the web tier. The Redis backends
+//! (feature `redis`: a pub/sub layer and a queue layer) are wire-compatible
+//! with channels_redis and fast-channels, the pub/sub one also with the Go and
+//! Node layers, so processes in any language can share one Redis. The features
+//! `redis-tls` and `redis-sentinel` add rediss:// hosts and Sentinel.
 
 use std::collections::BTreeMap;
 use std::fmt;

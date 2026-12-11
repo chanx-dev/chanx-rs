@@ -1,8 +1,10 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use chanx::{IntoOutgoing, SubscribeMessage, UnsubscribeMessage};
 
-use crate::client::{Client, Inbox};
+use crate::client::{Client, Kind};
+use crate::driver::Inbox;
 use crate::error::Result;
 use crate::frame::{Decode, Frame};
 
@@ -33,30 +35,40 @@ impl Topic {
     }
 
     /// Waits for the confirmation; a refusal is [`Error::Request`](crate::Error::Request).
+    /// A reconnecting client subscribes again by itself.
     pub async fn subscribe(&self) -> Result<()> {
         self.client
-            .request_frame(Some(&self.name), SubscribeMessage)
+            .request_frame(Some(&self.name), SubscribeMessage, Kind::Subscribe, None)
             .await
             .map(drop)
     }
 
     pub async fn unsubscribe(&self) -> Result<()> {
         self.client
-            .request_frame(Some(&self.name), UnsubscribeMessage)
+            .request_frame(Some(&self.name), UnsubscribeMessage, Kind::Unsubscribe, None)
             .await
             .map(drop)
     }
 
     /// Sends a message to the topic's handlers.
     pub async fn send(&self, message: impl IntoOutgoing) -> Result<()> {
-        self.client.write(Some(&self.name), None, message).await
+        self.client.write(Some(&self.name), message).await
     }
 
     /// [`Client::request`] inside the topic.
     pub async fn request<R: Decode>(&self, message: impl IntoOutgoing) -> Result<R> {
-        Ok(R::decode(
-            self.client.request_frame(Some(&self.name), message).await?,
-        )?)
+        let reply = self
+            .client
+            .request_frame(Some(&self.name), message, Kind::Plain, None);
+        Ok(R::decode(reply.await?)?)
+    }
+
+    /// [`Client::request_timeout`] inside the topic.
+    pub async fn request_timeout<R: Decode>(&self, message: impl IntoOutgoing, limit: Duration) -> Result<R> {
+        let reply = self
+            .client
+            .request_frame(Some(&self.name), message, Kind::Plain, Some(limit));
+        Ok(R::decode(reply.await?)?)
     }
 
     /// Returns the topic's next frame that is not a request's reply.

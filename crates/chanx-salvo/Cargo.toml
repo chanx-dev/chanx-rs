@@ -1,6 +1,10 @@
 [package]
 name = "chanx-salvo"
 description = "Mount chanx consumers and AsyncAPI docs on a salvo router"
+readme = "README.md"
+documentation = "https://docs.rs/chanx-salvo"
+keywords = ["chanx", "websocket", "salvo", "asyncapi", "realtime"]
+categories = ["web-programming::websocket", "asynchronous"]
 version.workspace = true
 edition.workspace = true
 rust-version = "1.95"

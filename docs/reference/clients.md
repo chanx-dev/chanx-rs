@@ -134,6 +134,8 @@ async fn main() -> chanx_client::Result<()> {
 | `query("name", "ann")` | a query parameter |
 | `header(name, value)` | a handshake header |
 | `bearer(token)` | the header `Authorization: Bearer <token>` |
+| `request_timeout(duration)` | a time limit on every request, subscribe and unsubscribe. See [Timeouts](#timeouts) |
+| `reconnect(policy)` | reconnecting after an unexpected close. See [Reconnect](#reconnect) |
 | `url()` | nothing: returns the URL `connect()` would dial |
 | `connect().await` | nothing: connects |
 
@@ -149,11 +151,14 @@ last one is dropped.
 | --- | --- |
 | `send(message).await` | sends without waiting for an answer |
 | `request::<R>(message).await` | sends with a fresh `ref` and returns the frame that echoes it, decoded as `R` |
+| `request_timeout::<R>(message, duration).await` | the same, giving up after `duration` |
 | `receive().await` | returns the next frame that is not the reply to a request and does not belong to a topic handle |
 | `close().await` | closes with code 1000 and waits for the connection to end |
 | `close_with(code, reason).await` | the same with a code and reason of your choice |
 | `closed().await` | waits for the connection to end and reports how |
-| `close_status()` | how the connection ended, `None` while it is open |
+| `close_status()` | how the connection ended, `None` while it is open or reconnecting |
+| `state()` | `ConnectionState::Open`, `Reconnecting { attempt }` or `Closed` |
+| `watch_state()` | a `tokio::sync::watch::Receiver` that follows `state()` |
 
 `R` can be a message type, `chanx_client::Frame` to keep the envelope, or an enum that
 implements `chanx_client::Decode` for a request with several possible replies.
@@ -192,8 +197,114 @@ async fn follow_thread(client: &Client) -> chanx_client::Result<ThreadReply> {
 | `unsubscribe().await` | unsubscribes and waits for the confirmation |
 | `send(message).await` | sends a message to the topic's handlers |
 | `request::<R>(message).await` | a request inside the topic |
+| `request_timeout::<R>(message, duration).await` | the same, giving up after `duration` |
 | `receive().await` | the topic's next frame that is not the reply to a request |
 | `name()`, `client()` | the topic's name, and the connection that carries it |
+
+### Timeouts
+
+A request waits for its reply as long as the connection lasts, unless it has a time
+limit. `ClientBuilder::request_timeout(duration)` sets one for every `request`,
+`subscribe` and `unsubscribe` of the connection and its topics, and
+`request_timeout::<R>(message, duration)` sets one for a single call, whatever the
+builder says. A request that runs out of time fails with `Error::Timeout(duration)`.
+
+The frame was sent all the same. If its reply arrives later, it is a pushed frame like
+any other, with its `ref`: `receive()` returns it, or the topic's `receive()` when it
+belongs to a topic. The reply of a request that was cancelled, by dropping its future,
+takes the same way.
+
+### Reconnect
+
+A client ends with its first connection unless the builder is given a policy:
+
+<!-- example: clients_typed -->
+```rust,ignore
+use std::time::Duration;
+
+use chanx_client::{ConnectionState, Reconnect};
+
+async fn connect_and_stay(base_url: &str, name: &str) -> chanx_client::Result<Client> {
+    let policy = Reconnect::new()
+        .initial_delay(Duration::from_millis(500))
+        .max_delay(Duration::from_secs(10))
+        .max_attempts(20);
+    let client = Client::builder(base_url)
+        .path("/ws/chat/{room}")
+        .param("room", "lobby")
+        .query("name", name)
+        .request_timeout(Duration::from_secs(5))
+        .reconnect(policy)
+        .connect()
+        .await?;
+
+    let mut states = client.watch_state();
+    tokio::spawn(async move {
+        while states.changed().await.is_ok() {
+            match *states.borrow_and_update() {
+                ConnectionState::Open => println!("connected"),
+                ConnectionState::Reconnecting { attempt } => println!("reconnecting, attempt {attempt}"),
+                ConnectionState::Closed => println!("closed"),
+            }
+        }
+    });
+    Ok(client)
+}
+
+async fn is_alive(client: &Client) -> chanx_client::Result<bool> {
+    let limit = Duration::from_secs(1);
+    match client.request_timeout::<PongMessage>(PingMessage, limit).await {
+        Ok(_) => Ok(true),
+        Err(chanx_client::Error::Timeout(_)) => Ok(false),
+        Err(other) => Err(other),
+    }
+}
+```
+
+| `Reconnect` method | Sets | `Reconnect::new()` |
+| --- | --- | --- |
+| `initial_delay(duration)` | the delay before the first attempt. Each further attempt doubles it | 1 second |
+| `max_delay(duration)` | the longest delay | 30 seconds |
+| `max_attempts(n)` | how many attempts in a row may fail before the client closes | 10 |
+| `unlimited()` | no limit on the attempts | |
+| `jitter(fraction)` | the share of each delay that is random, from 0 to 1: a delay is shortened by up to that fraction, so that clients cut off together do not come back together | 0.5 |
+
+With a policy, the client behaves as the JavaScript client does:
+
+- **What reconnects.** A connection that ends without this client closing it: a network
+  error, or a close from the server, whatever its code, 1000 and 1001 included.
+- **What does not.** `close()` and `close_with()`, dropping the last handle, and the
+  close codes 4400 to 4499. The server closes with 4000 plus the HTTP status after a
+  failed authentication (4401, 4403), and asking again with the same credentials cannot
+  change the answer. The first connection is not retried either: `connect()` returns its
+  error.
+- **Attempts.** A handshake that fails, for any reason, is a failed attempt. After
+  `max_attempts` failures in a row the client closes. A handshake that succeeds resets
+  the count and the delay.
+- **Requests in flight** when the connection drops fail with `Error::Closed`, carrying
+  how that connection ended. They are not sent again: the client cannot know whether the
+  server handled them. `close_status()` stays `None`, which tells this failure from the
+  end of the client.
+- **Topics** that were subscribed are subscribed again on the new connection, before
+  anything else is sent, and their handles keep working. A topic left with
+  `unsubscribe()` stays left. When the server refuses to subscribe a topic again, the
+  refusal, an `error` frame, arrives on that topic's `receive()`, and the topic is not
+  subscribed on later reconnects until `subscribe()` succeeds again.
+- **Frames sent while reconnecting** wait in the client and go out, in order, once the
+  connection is back. `send` returns when the frame is queued. The queue holds 64 frames,
+  and a `send` beyond that waits for room. A `request` made while reconnecting is queued
+  the same way and waits for its reply, within its time limit if it has one. If the client gives up instead, the
+  queued frames are dropped and waiting requests fail with `Error::Closed`.
+- **Received frames** are kept: `receive()` goes on waiting through a reconnect. The
+  server treats the new connection as a new one, so what it sends on connect, such as the
+  `authentication` frame, arrives again.
+- **The end.** `closed().await` and `close_status()` report the final close only: after
+  a `close()`, a 44xx code or the last failed attempt. When the client gives up, or is
+  closed while reconnecting, they report how the last connection ended.
+
+`watch_state()` shows a status in an interface. A watch holds the latest state, so a
+state that lasted an instant can be missed. `attempt` starts at 1 on every lost
+connection.
 
 ### Errors
 
@@ -204,6 +315,7 @@ async fn follow_thread(client: &Client) -> chanx_client::Result<ThreadReply> {
 | `Request(_)` | a request, or a subscribe, was answered with an `error` frame. `error.as_request()` gives the payload, and `.problem()` parses it as problem details |
 | `Decode(_)` | a frame does not fit the type it was decoded as |
 | `Closed(_)` | the connection ended. `error.close_code()` is the close code, such as 4401 |
+| `Timeout(_)` | a request was not answered within its time limit, which the error carries |
 | `Encode(_)` | a message could not be serialized |
 
 <!-- example: clients_typed -->
@@ -242,14 +354,35 @@ another repository.
 cargo install chanx-codegen
 
 chanx-codegen -o src/chat_client asyncapi.json
-curl -s http://127.0.0.1:8000/asyncapi.json | chanx-codegen -o src/chat_client -
+chanx-codegen -o src/chat_client http://127.0.0.1:8000/asyncapi.json
+curl -s http://127.0.0.1:8000/asyncapi.yaml | chanx-codegen -o src/chat_client -
 ```
 
 | Argument | Meaning | Default |
 | --- | --- | --- |
-| the schema | a file, or `-` for standard input | required |
+| the schema | a file, an `http` or `https` URL, or `-` for standard input | required |
 | `-o dir`, `--out dir` | the output directory | `chanx_gen` |
 | `--no-rustfmt` | do not format the output | formats with the `rustfmt` on the path |
+
+The document is JSON or YAML. A file or URL that ends in `.json`, `.yaml` or `.yml` is
+read as its extension says. Anything else, standard input included, is read by its
+content: a document that starts with `{` is JSON, any other is YAML.
+
+A URL is fetched with one GET request, redirects followed, and must answer with a 2xx
+status within 30 seconds.
+
+Both are cargo features, on by default:
+
+| Feature | Adds | Brings |
+| --- | --- | --- |
+| `yaml` | YAML documents | `yaml-rust2` |
+| `url` | URLs | `minreq` with rustls |
+
+`cargo install chanx-codegen --no-default-features` builds a generator that reads JSON
+files and standard input only, and `--features yaml` or `--features url` adds one back.
+
+The module's name is the name of its directory, so there is no flag for it: the last
+segment of `-o` is what `mod` declares.
 
 It writes a module of three files:
 
@@ -342,6 +475,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 `generate` returns the three files by name. `Options { rustfmt: false }` skips the
 formatting.
+
+| Function | Does |
+| --- | --- |
+| `load(source)` | reads a file, a URL or, for `-`, standard input, as the command line does |
+| `generate(document, &options)` | generates from JSON or YAML, told apart by content |
+| `generate_as(document, format, &options)` | generates from a document read as `Format::Json` or `Format::Yaml` |
+| `Format::of(name)` | the format a file name or URL ends with, if any |
+| `Format::sniff(document)` | the format the content looks like |
+| `write(directory, &files)` | writes the files, creating the directory |
+
+In a build script that needs neither YAML nor a URL, depend on it with
+`default-features = false`.
 
 ## Other languages
 

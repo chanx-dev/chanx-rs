@@ -1,6 +1,7 @@
 //! The client against the twin app served by axum on a real socket.
 
-use std::net::SocketAddr;
+mod support;
+
 use std::time::Duration;
 
 use chanx::{Engine, Outgoing, PingMessage, PongMessage};
@@ -15,14 +16,8 @@ use serde_json::{Value, json};
 async fn serve() -> (Engine, String) {
     let engine = Engine::new();
     mount(&engine).unwrap();
-    let app = axum::Router::new().merge(chanx_axum::router(&engine));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let addr = listener.local_addr().unwrap().to_string();
-    tokio::spawn(async move {
-        axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-            .await
-            .unwrap();
-    });
+    engine.route("/ws/slow", support::SlowConsumer).unwrap();
+    let addr = support::listen(&engine).await;
     (engine, addr)
 }
 
@@ -472,6 +467,83 @@ async fn cancelled_calls_lose_nothing() {
 }
 
 #[tokio::test]
+async fn a_request_times_out_and_its_late_reply_is_pushed() {
+    let (_engine, addr) = serve().await;
+    let client = Client::builder(&addr).path("/ws/slow").connect().await.unwrap();
+    let limit = Duration::from_millis(50);
+
+    let err = client
+        .request_timeout::<PongMessage>(PingMessage, limit)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::Timeout(waited) if waited == limit), "{err}");
+    assert_eq!(err.to_string(), "chanx: no reply within 50ms");
+    let late = client.receive().await.unwrap();
+    assert_eq!((late.action(), late.reference()), ("pong", Some("1")));
+
+    // A limit long enough changes nothing, and without one the request waits.
+    let _: PongMessage = client
+        .request_timeout(PingMessage, support::SLOW * 10)
+        .await
+        .unwrap();
+    let _: PongMessage = client.request(PingMessage).await.unwrap();
+    quiet(&client).await;
+}
+
+#[tokio::test]
+async fn the_builder_sets_a_timeout_for_every_request() {
+    let (_engine, addr) = serve().await;
+    let limit = Duration::from_millis(50);
+    let client = Client::builder(&addr)
+        .path("/ws/slow")
+        .request_timeout(limit)
+        .connect()
+        .await
+        .unwrap();
+    let err = client.request::<PongMessage>(PingMessage).await.unwrap_err();
+    assert!(matches!(err, Error::Timeout(waited) if waited == limit), "{err}");
+    // The call's own limit wins.
+    let _: PongMessage = client
+        .request_timeout(PingMessage, support::SLOW * 10)
+        .await
+        .unwrap();
+    assert_eq!(client.receive().await.unwrap().reference(), Some("1"));
+
+    // In a topic too, and for its subscribe: this route hosts no topic, so
+    // the server answers both at once and neither times out.
+    let topic = client.topic("room:lobby");
+    assert!(topic.subscribe().await.unwrap_err().as_request().is_some());
+    let err = topic
+        .request_timeout::<Frame>(PingMessage, limit)
+        .await
+        .unwrap_err();
+    assert!(err.as_request().is_some(), "{err}");
+
+    let hub = Client::builder(&addr)
+        .path("/ws/topics")
+        .request_timeout(limit)
+        .connect()
+        .await
+        .unwrap();
+    let lobby = hub.topic("room:lobby");
+    lobby.subscribe().await.unwrap();
+    // Nothing echoes the ref of a post, which is broadcast.
+    let err = lobby
+        .request::<Frame>(PostMessage { payload: post("x") })
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::Timeout(_)), "{err}");
+    let err = lobby
+        .request_timeout::<Frame>(PostMessage { payload: post("y") }, limit / 2)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(err, Error::Timeout(waited) if waited == limit / 2),
+        "{err}"
+    );
+}
+
+#[tokio::test]
 async fn closing() {
     let (engine, addr) = serve().await;
     let client = chat(&addr, "lobby").await;
@@ -556,6 +628,8 @@ async fn futures_are_send() {
     assert_send(client.close());
     assert_send(topic.subscribe());
     assert_send(topic.request::<Frame>(PingMessage));
+    assert_send(client.request_timeout::<PongMessage>(PingMessage, Duration::from_secs(1)));
+    assert_send(topic.request_timeout::<Frame>(PingMessage, Duration::from_secs(1)));
     assert_send(topic.receive());
     assert_send(Client::connect("ws://localhost"));
 }

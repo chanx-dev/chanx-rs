@@ -1,0 +1,55 @@
+# chanx-warp
+
+The warp adapter of [chanx-rs](https://rs.chanx.dev), the Rust implementation of the
+[chanx](https://chanx.dev) WebSocket protocol. Each route becomes a path filter built from its pattern, so the filters compose like any other: under a prefix, next to other routes, behind `or`.
+
+## Install
+
+```bash
+cargo add chanx chanx-warp
+cargo add warp --features websocket,server
+cargo add tokio --features full
+```
+
+## Example
+
+```rust,no_run
+use chanx::asyncapi::{AsyncApi, Info};
+use warp::Filter;
+use chanx::{Context, Engine, PingMessage, PongMessage};
+
+struct PingConsumer;
+
+#[chanx::consumer]
+impl PingConsumer {
+    #[ws_handler]
+    async fn ping(&self, _ctx: &Context, _message: PingMessage) -> chanx::Result<PongMessage> {
+        Ok(PongMessage)
+    }
+}
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let engine = Engine::new();
+    engine.route("/ws/ping", PingConsumer)?;
+
+    let app = chanx_warp::routes(&engine)
+        .or(chanx_warp::docs(AsyncApi::new(&engine, Info::default()), "/asyncapi"));
+    warp::serve(app).run(([127, 0, 0, 1], 8000)).await;
+    Ok(())
+}
+```
+
+A client that sends `{"action": "ping"}` to `ws://127.0.0.1:8000/ws/ping` receives
+`{"action": "pong", "payload": null}`, and the generated docs are at
+`http://127.0.0.1:8000/asyncapi`.
+
+## Links
+
+- Documentation: [rs.chanx.dev/frameworks/warp](https://rs.chanx.dev/frameworks/warp)
+- API reference: [docs.rs/chanx-warp](https://docs.rs/chanx-warp)
+- Source and issues: [chanx-dev/chanx-rs](https://github.com/chanx-dev/chanx-rs)
+
+## License
+
+MIT

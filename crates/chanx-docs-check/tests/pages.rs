@@ -8,9 +8,15 @@ fn docs() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs")
 }
 
+/// The site's own directories: its config and cache, its dependencies, its static files.
+const NOT_PAGES: [&str; 3] = [".vitepress", "node_modules", "public"];
+
 fn collect(dir: &Path, pages: &mut BTreeMap<PathBuf, String>) {
     for entry in std::fs::read_dir(dir).unwrap().flatten() {
         let path = entry.path();
+        if NOT_PAGES.iter().any(|name| path.ends_with(name)) {
+            continue;
+        }
         if path.is_dir() {
             collect(&path, pages);
         } else if path.extension().is_some_and(|e| e == "md") {

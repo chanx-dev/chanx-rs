@@ -82,6 +82,44 @@ fn the_command_line_is_as_the_page_says() {
         assert!(usage.contains(flag), "{flag}");
     }
     assert!(PAGE.contains("| `-o dir`, `--out dir` | the output directory | `chanx_gen` |"));
+    assert!(usage.contains("<schema: a file, a URL, or - for standard input>"));
+}
+
+#[test]
+fn the_inputs_are_as_the_page_says() {
+    use chanx_codegen::{Format, Options, generate, generate_as};
+
+    let manifest = include_str!("../../chanx-codegen/Cargo.toml");
+    for line in [
+        "default = [\"yaml\", \"url\"]",
+        "yaml = [\"dep:yaml-rust2\"]",
+        "url = [\"dep:minreq\"]",
+        "minreq = { version = \"3\", features = [\"https-rustls\"], optional = true }",
+    ] {
+        assert!(manifest.contains(line), "{line}");
+    }
+    assert!(include_str!("../../chanx-codegen/src/input.rs").contains("const TIMEOUT_SECONDS: u64 = 30;"));
+
+    let api = AsyncApi::new(&engine(), Info::new("Chat", "1.0.0"));
+    let (json, yaml) = (api.json(), api.yaml());
+    assert_eq!(
+        (Format::sniff(&json), Format::sniff(&yaml)),
+        (Format::Json, Format::Yaml)
+    );
+    assert_eq!(
+        [
+            Format::of("asyncapi.json"),
+            Format::of("http://127.0.0.1:8000/asyncapi.yaml"),
+            Format::of("asyncapi.yml"),
+            Format::of("-")
+        ],
+        [Some(Format::Json), Some(Format::Yaml), Some(Format::Yaml), None]
+    );
+    let options = Options::default();
+    let files = generate(&json, &options).unwrap();
+    assert_eq!(generate(&yaml, &options).unwrap(), files);
+    assert_eq!(generate_as(&yaml, Format::Yaml, &options).unwrap(), files);
+    assert!(generate_as(&yaml, Format::Json, &options).is_err());
 }
 
 mod typed {
@@ -115,6 +153,46 @@ mod typed {
         assert_eq!(url, "ws://example.com/ws/chat/a%20b?name=ann");
         assert_eq!(ann.close().await.code, Some(1000));
         assert!(bob.close_status().is_none());
+    }
+
+    #[tokio::test]
+    async fn the_reconnecting_snippet_drives_the_server() {
+        let base = super::serve().await;
+        let ann = connect_and_stay(&base, "ann").await.unwrap();
+        assert_eq!(ann.receive().await.unwrap().action(), "authentication");
+        assert_eq!(ann.state(), ConnectionState::Open);
+        assert!(is_alive(&ann).await.unwrap());
+
+        // The tutorial's chat answers no ref, so the builder's 5 seconds
+        // would pass: the call's own limit is the one that counts.
+        let payload = ChatPayload {
+            message: "hi".to_string(),
+        };
+        let limit = Duration::from_millis(50);
+        let unanswered = ann
+            .request_timeout::<chanx_client::Frame>(ChatMessage { payload }, limit)
+            .await
+            .unwrap_err();
+        assert!(matches!(unanswered, chanx_client::Error::Timeout(waited) if waited == limit));
+
+        // A deliberate close is final, with a policy or without.
+        let mut states = ann.watch_state();
+        assert_eq!(ann.close().await.code, Some(1000));
+        assert_eq!(*states.borrow_and_update(), ConnectionState::Closed);
+        assert_eq!(ann.state(), ConnectionState::Closed);
+    }
+
+    #[test]
+    fn the_policy_defaults_are_as_the_page_says() {
+        let spelled_out = Reconnect::new()
+            .initial_delay(Duration::from_secs(1))
+            .max_delay(Duration::from_secs(30))
+            .max_attempts(10)
+            .jitter(0.5);
+        assert_eq!(Reconnect::new(), spelled_out);
+        assert_eq!(Reconnect::default(), spelled_out);
+        assert_ne!(Reconnect::new().unlimited(), spelled_out);
+        assert!(include_str!("../../chanx-client/src/client.rs").contains("const OUTBOX: usize = 64;"));
     }
 }
 

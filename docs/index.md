@@ -1,10 +1,37 @@
-# chanx-rs
+---
+layout: home
 
-chanx-rs is the Rust implementation of the [chanx](https://chanx.dev) WebSocket protocol.
-You write a struct per message and a method per handler. The engine routes each frame to
-its handler by the frame's `action`, validates the payload first, broadcasts to groups
-across processes through a channel layer, and describes the whole API as an AsyncAPI 3.0
-document.
+hero:
+  name: chanx-rs
+  text: Structured WebSockets for Rust.
+  tagline: Write a struct per message and a method per handler. chanx-rs routes each frame to the right one, validates it first, broadcasts across processes and documents it all as AsyncAPI, on the same protocol as Python chanx.
+  actions:
+    - theme: brand
+      text: Quick start
+      link: /introduction/quick-start
+    - theme: alt
+      text: Why chanx-rs
+      link: /introduction/why
+    - theme: alt
+      text: GitHub
+      link: https://github.com/chanx-dev/chanx-rs
+
+features:
+  - title: Handlers, not a match
+    details: 'Each action gets a typed method: async fn chat(&self, ctx: &Context, message: ChatMessage). No serde_json::Value, no match on a string.'
+  - title: Validated before your code runs
+    details: 'Payloads are checked against a JSON Schema derived from the type. A bad frame gets an error frame listing every problem (RFC 9457); your handler never sees it.'
+  - title: Groups and topics across processes
+    details: 'Broadcast to rooms, push from HTTP handlers and workers, let clients subscribe to many streams over one socket. Over Redis, every process is reached.'
+  - title: AsyncAPI from the code
+    details: 'The document is built from the handlers that serve traffic, so it cannot drift. Typed clients for Rust, Go, TypeScript and Python are generated from it.'
+  - title: Your framework
+    details: 'axum, actix-web, warp, poem, salvo, Rocket and plain hyper. Routes live in your router and your middleware runs before the upgrade.'
+  - title: One protocol with Python, Node and Go
+    details: 'Same frames, same AsyncAPI, same Redis layer as chanx, chanx-js and chanx-go: their clients work unchanged, and Rust and Python processes share groups.'
+---
+
+## A consumer in Rust
 
 ```rust
 use chanx::{Context, Engine, PingMessage, PongMessage};
@@ -78,8 +105,8 @@ One adapter crate per framework. Each page has a complete `main`.
 - [Channel layers](layers/index.md): what a layer is, the `Layer` trait, several layers,
   using layers without chanx.
 - [In-memory layer](layers/in-memory.md)
-- [Redis layer](layers/redis.md): options, serializers, encryption, shards, sharing a
-  Redis with Python, Go and Node.
+- [Redis layers](layers/redis.md): the pub/sub and queue layers, options, serializers,
+  encryption, shards, TLS, Sentinel, sharing a Redis with Python, Go and Node.
 
 ## Reference
 

@@ -11,7 +11,7 @@ tests against Python.
 | Path | What |
 | --- | --- |
 | `crates/chanx-protocol` | Wire protocol shared by every implementation: envelope, problem details, patterns, group names, casing |
-| `crates/chanx-layers` | Channel layers (in-memory, Redis pub/sub, serializers); never depends on `chanx` |
+| `crates/chanx-layers` | Channel layers (in-memory, Redis pub/sub and queue, serializers); never depends on `chanx` |
 | `crates/chanx-macros` | `derive(Message)`, `#[consumer]`, `#[topic]`; they expand to the public builders |
 | `crates/chanx` | Messages, consumer and topic builders, engine, connection runtime, dispatch, publisher, schema validation, AsyncAPI, testing |
 | `crates/chanx-{axum,actix,warp,poem,salvo,rocket,hyper}` | Framework adapters; each passes `crates/chanx-adapter-tests` |

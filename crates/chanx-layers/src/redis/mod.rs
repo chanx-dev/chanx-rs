@@ -1,7 +1,8 @@
-//! A Redis pub/sub channel layer wire-compatible with channels_redis and
-//! fast-channels: same channel names, msgpack or JSON, optional Fernet
-//! encryption and the same client-side shard ring, so processes in any language
-//! can share one Redis.
+//! The Redis channel layers, wire-compatible with channels_redis and
+//! fast-channels: same names, msgpack or JSON, optional Fernet encryption and
+//! the same client-side shard ring, so processes in any language can share
+//! one Redis. [`RedisPubSubLayer`] is fire and forget on pub/sub;
+//! [`RedisQueueLayer`] keeps messages in Redis until they are read.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
@@ -14,10 +15,19 @@ use crate::serializer::{JsonFormat, MessageSerializer, MsgPackFormat, Serializer
 use crate::util::{Closed, Either, lock, race};
 use crate::{Layer, LayerError, Message, Result, random_suffix, valid_channel_name, valid_group_name};
 
+mod host;
+mod queue;
 mod shard;
 #[cfg(all(test, feature = "testing"))]
 mod tests;
 
+/// The `redis` crate the layers are built on, to build a [`RedisHost`] from a
+/// client of the same version.
+pub use ::redis as driver;
+pub use host::RedisHost;
+#[cfg(feature = "redis-sentinel")]
+pub use host::RedisSentinelOptions;
+pub use queue::{RedisQueueLayer, RedisQueueOptions};
 use shard::Shard;
 
 /// Called with the local channel that dropped a message.
@@ -32,6 +42,9 @@ pub struct RedisPubSubOptions {
     /// Redis URLs (redis://, unix://). Their order defines the shard ring and
     /// must match every process sharing it. Default redis://localhost:6379.
     pub hosts: Vec<String>,
+    /// Replaces `hosts` when not empty: ready clients, Sentinel masters or
+    /// URLs, in ring order.
+    pub clients: Vec<RedisHost>,
     /// Starts every Redis channel name. Default "asgi".
     pub prefix: String,
     /// "msgpack" (default) or "json".
@@ -45,6 +58,9 @@ pub struct RedisPubSubOptions {
     pub buffer_size: usize,
     /// Bounds the wait for Redis to acknowledge a SUBSCRIBE. Default 5s.
     pub subscribe_timeout: Duration,
+    /// Uses SSUBSCRIBE and SPUBLISH (sharded pub/sub, Redis 7). Only processes
+    /// using this option read these messages.
+    pub sharded: bool,
     pub on_overflow: Option<OverflowHook>,
     /// Runs once the shard has resubscribed. Messages published while its
     /// connection was down are lost.
@@ -55,12 +71,14 @@ impl Default for RedisPubSubOptions {
     fn default() -> Self {
         Self {
             hosts: vec!["redis://localhost:6379".to_string()],
+            clients: Vec::new(),
             prefix: "asgi".to_string(),
             serializer_format: "msgpack".to_string(),
             symmetric_encryption_keys: Vec::new(),
             serializer: None,
             buffer_size: 1024,
             subscribe_timeout: Duration::from_secs(5),
+            sharded: false,
             on_overflow: None,
             on_reconnect: None,
         }
@@ -72,11 +90,13 @@ impl fmt::Debug for RedisPubSubOptions {
         // Hosts can carry passwords and the keys are secrets.
         f.debug_struct("RedisPubSubOptions")
             .field("hosts", &self.hosts.len())
+            .field("clients", &self.clients.len())
             .field("prefix", &self.prefix)
             .field("serializer_format", &self.serializer_format)
             .field("encrypted", &!self.symmetric_encryption_keys.is_empty())
             .field("buffer_size", &self.buffer_size)
             .field("subscribe_timeout", &self.subscribe_timeout)
+            .field("sharded", &self.sharded)
             .finish_non_exhaustive()
     }
 }
@@ -147,6 +167,19 @@ impl Buffer {
             }
             self.wake.notified().await;
         }
+    }
+
+    /// Makes room by dropping the oldest message. Returns true when it did.
+    fn push_evicting(&self, message: Message) -> bool {
+        let mut state = lock(&self.state);
+        let evicted = state.items.len() >= self.capacity && state.items.pop_front().is_some();
+        state.items.push_back(message);
+        self.wake.notify_one();
+        evicted
+    }
+
+    fn len(&self) -> usize {
+        lock(&self.state).items.len()
     }
 
     fn clear(&self) {
@@ -276,16 +309,11 @@ impl RedisPubSubLayer {
                 Arc::new(MessageSerializer::new(options))
             }
         };
-        let hosts = if options.hosts.is_empty() {
-            defaults.hosts
-        } else {
-            options.hosts
-        };
-        let shards = hosts
-            .iter()
+        let shards = host::sources(options.clients, options.hosts, defaults.hosts)?
+            .into_iter()
             .enumerate()
-            .map(|(index, host)| Shard::new(index, host).map(Arc::new))
-            .collect::<Result<Vec<_>>>()?;
+            .map(|(index, source)| Arc::new(Shard::new(index, source, options.sharded)))
+            .collect();
         let inner = Inner {
             prefix: if options.prefix.is_empty() {
                 defaults.prefix

@@ -7,9 +7,15 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::{env, fs};
 
+/// The site's own directories: its config and cache, its dependencies, its static files.
+const NOT_PAGES: [&str; 3] = [".vitepress", "node_modules", "public"];
+
 fn pages(dir: &Path, found: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(dir).expect("docs directory").flatten() {
         let path = entry.path();
+        if NOT_PAGES.iter().any(|name| path.ends_with(name)) {
+            continue;
+        }
         if path.is_dir() {
             pages(&path, found);
         } else if path.extension().is_some_and(|e| e == "md") {
@@ -20,7 +26,13 @@ fn pages(dir: &Path, found: &mut Vec<PathBuf>) {
 
 fn main() {
     let docs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs");
-    println!("cargo:rerun-if-changed={}", docs.display());
+    // Not docs/ itself: cargo would watch the site's cache and node_modules too.
+    for entry in fs::read_dir(&docs).expect("docs directory").flatten() {
+        let path = entry.path();
+        if !NOT_PAGES.iter().any(|name| path.ends_with(name)) {
+            println!("cargo:rerun-if-changed={}", path.display());
+        }
+    }
     let out = PathBuf::from(env::var("OUT_DIR").expect("OUT_DIR"));
     let mut found = Vec::new();
     pages(&docs, &mut found);

@@ -1,6 +1,10 @@
 [package]
 name = "chanx-codegen"
 description = "Generates a typed Rust client for chanx-client from a chanx AsyncAPI 3 document"
+readme = "README.md"
+documentation = "https://docs.rs/chanx-codegen"
+keywords = ["chanx", "websocket", "asyncapi", "codegen", "client"]
+categories = ["development-tools", "command-line-utilities", "web-programming::websocket"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,10 +13,19 @@ repository.workspace = true
 homepage.workspace = true
 authors.workspace = true
 
+[features]
+default = ["yaml", "url"]
+# Reads AsyncAPI documents written in YAML.
+yaml = ["dep:yaml-rust2"]
+# Fetches the document from an http or https URL, with rustls.
+url = ["dep:minreq"]
+
 [dependencies]
 chanx-protocol = { workspace = true }
+minreq = { version = "3", features = ["https-rustls"], optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+yaml-rust2 = { version = "0.13", default-features = false, optional = true }
 
 [dev-dependencies]
 axum = { version = "0.8", features = ["ws", "tokio", "http1"] }

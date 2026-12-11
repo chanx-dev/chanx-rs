@@ -5,18 +5,18 @@ use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use futures_util::StreamExt;
-use redis::aio::{ConnectionManager, ConnectionManagerConfig, PubSubSink};
-use redis::{Client, RedisError};
+use redis::aio::{ConnectionLike, MultiplexedConnection, PubSubSink, PubSubStream};
+use redis::{AsyncConnectionConfig, Client, ProtocolVersion, PushInfo, PushKind, RedisResult, Value};
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 use tokio::sync::oneshot;
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
 
+use super::host::{CONNECT_TIMEOUT, Connector, RESPONSE_TIMEOUT, Source, lost_connection};
 use super::{Inner, backend};
 use crate::util::{Either, lock, race};
 use crate::{LayerError, Result};
 
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
-const RESPONSE_TIMEOUT: Duration = Duration::from_secs(3);
 const MIN_BACKOFF: Duration = Duration::from_millis(50);
 const MAX_BACKOFF: Duration = Duration::from_secs(2);
 
@@ -47,18 +47,90 @@ struct State {
     subs: HashMap<String, Subscription>,
     next_id: u64,
     /// The live subscription connection, None while it is down.
-    sink: Option<PubSubSink>,
+    sink: Option<Sink>,
     /// Bumped whenever the subscription connection changes.
     generation: u64,
     task: Option<JoinHandle<()>>,
-    publisher: Option<ConnectionManager>,
+}
+
+/// The sending half of the subscription connection.
+#[derive(Clone)]
+enum Sink {
+    Channels(PubSubSink),
+    /// Sharded pub/sub: the redis crate has no connection type for it outside
+    /// a cluster, so the commands go raw over RESP3, whose confirmations and
+    /// messages arrive as pushes.
+    ShardChannels(MultiplexedConnection),
+}
+
+impl Sink {
+    async fn subscribe(mut self, names: Vec<String>) -> RedisResult<()> {
+        match &mut self {
+            Self::Channels(sink) => sink.subscribe(&names).await,
+            Self::ShardChannels(connection) => {
+                // One name per command: a raw command is completed by its first confirmation.
+                let mut commands = redis::pipe();
+                for name in &names {
+                    commands.cmd("SSUBSCRIBE").arg(name);
+                }
+                commands.exec_async(connection).await
+            }
+        }
+    }
+
+    async fn unsubscribe(mut self, name: String) -> RedisResult<()> {
+        match &mut self {
+            Self::Channels(sink) => sink.unsubscribe(&name).await,
+            Self::ShardChannels(connection) => {
+                // redis 1.8 hands the confirmation of a raw SUNSUBSCRIBE to the push
+                // receiver only and leaves the command unanswered (redis-rs issue 2533),
+                // so a PING rides along and answers for both.
+                let mut commands = redis::pipe();
+                commands.cmd("SUNSUBSCRIBE").arg(&name).cmd("PING");
+                connection.req_packed_commands(&commands, 0, 1).await.map(drop)
+            }
+        }
+    }
+}
+
+/// The receiving half of the subscription connection.
+enum Incoming {
+    Channels(PubSubStream),
+    ShardChannels(UnboundedReceiver<PushInfo>),
+}
+
+impl Incoming {
+    /// Hands messages to the layer until the connection ends.
+    async fn deliver(&mut self, inner: &Inner) {
+        match self {
+            Self::Channels(stream) => {
+                while let Some(message) = stream.next().await {
+                    inner.deliver(message.get_channel_name(), message.get_payload_bytes());
+                }
+            }
+            Self::ShardChannels(pushes) => {
+                while let Some(push) = pushes.recv().await {
+                    match (push.kind, push.data.as_slice()) {
+                        (PushKind::SMessage, [Value::BulkString(name), Value::BulkString(data)]) => {
+                            inner.deliver(&String::from_utf8_lossy(name), data);
+                        }
+                        (PushKind::Disconnection, _) => return,
+                        _ => {}
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// One Redis host: a connection that publishes and a connection that owns the
 /// host's subscriptions, with its receive loop.
 pub(super) struct Shard {
     index: usize,
-    client: Client,
+    source: Source,
+    /// SSUBSCRIBE and SPUBLISH instead of SUBSCRIBE and PUBLISH.
+    sharded: bool,
+    publisher: Connector,
     state: Mutex<State>,
 }
 
@@ -83,35 +155,39 @@ where
 }
 
 impl Shard {
-    pub(super) fn new(index: usize, host: &str) -> Result<Self> {
-        let client = Client::open(host).map_err(|e| backend(format!("host {index}: {e}")))?;
-        let config = ConnectionManagerConfig::new()
-            .set_number_of_retries(3)
-            .set_max_delay(Duration::from_millis(500))
-            .set_connection_timeout(Some(CONNECT_TIMEOUT))
-            .set_response_timeout(Some(RESPONSE_TIMEOUT));
-        let publisher = ConnectionManager::new_lazy_with_config(client.clone(), config)
-            .map_err(|e| backend(format!("host {index}: {e}")))?;
-        let state = State {
-            publisher: Some(publisher),
-            ..Default::default()
-        };
-        Ok(Self {
+    pub(super) fn new(index: usize, source: Source, sharded: bool) -> Self {
+        Self {
             index,
-            client,
-            state: Mutex::new(state),
-        })
+            publisher: Connector::new(source.clone(), RESPONSE_TIMEOUT),
+            source,
+            sharded,
+            state: Mutex::default(),
+        }
     }
 
     pub(super) async fn publish(&self, channel: &str, data: &[u8]) -> Result<()> {
-        let publisher = lock(&self.state).publisher.clone();
-        let mut publisher = publisher.ok_or(LayerError::Closed)?;
-        redis::cmd("PUBLISH")
-            .arg(channel)
-            .arg(data)
-            .exec_async(&mut publisher)
-            .await
-            .map_err(backend)
+        let mut publish = redis::cmd(if self.sharded { "SPUBLISH" } else { "PUBLISH" });
+        publish.arg(channel).arg(data);
+        self.publisher.query(&publish).await
+    }
+
+    async fn connect(&self) -> RedisResult<(Sink, Incoming)> {
+        let client = self.source.client().await?;
+        if !self.sharded {
+            let (sink, stream) = client.get_async_pubsub().await?.split();
+            return Ok((Sink::Channels(sink), Incoming::Channels(stream)));
+        }
+        let info = client.get_connection_info().clone();
+        let settings = info.redis_settings().clone().set_protocol(ProtocolVersion::RESP3);
+        let (sender, pushes) = unbounded_channel();
+        let config = AsyncConnectionConfig::new()
+            .set_connection_timeout(Some(CONNECT_TIMEOUT))
+            .set_response_timeout(Some(RESPONSE_TIMEOUT))
+            .set_push_sender(sender);
+        let connection = Client::open(info.set_redis_settings(settings))?
+            .get_multiplexed_async_connection_with_config(&config)
+            .await?;
+        Ok((Sink::ShardChannels(connection), Incoming::ShardChannels(pushes)))
     }
 
     /// Returns once Redis acknowledged the subscription.
@@ -138,12 +214,9 @@ impl Shard {
                 };
                 state.subs.insert(name.to_string(), sub);
                 // Without a connection, the loop subscribes when it has one.
-                if let Some(mut sink) = state.sink.clone() {
+                if let Some(sink) = state.sink.clone() {
                     let (shard, generation, name) = (self.clone(), state.generation, name.to_string());
-                    let command = start({
-                        let name = name.clone();
-                        async move { sink.subscribe(&name).await }
-                    });
+                    let command = start(sink.subscribe(vec![name.clone()]));
                     tokio::spawn(async move {
                         let result = command.await;
                         shard.confirm(&name, id, generation, result);
@@ -167,7 +240,7 @@ impl Shard {
     }
 
     /// Settles a SUBSCRIBE sent outside the loop.
-    fn confirm(&self, name: &str, id: u64, generation: u64, result: redis::RedisResult<()>) {
+    fn confirm(&self, name: &str, id: u64, generation: u64, result: RedisResult<()>) {
         let mut state = lock(&self.state);
         if state.generation != generation || state.subs.get(name).is_none_or(|sub| sub.id != id) {
             return;
@@ -195,13 +268,16 @@ impl Shard {
             return;
         };
         sub.settle(Ok(()));
-        if let Some(mut sink) = state.sink.clone() {
-            let name = name.to_string();
-            drop(start(async move { sink.unsubscribe(&name).await }));
+        if let Some(sink) = state.sink.clone() {
+            let command = start(sink.unsubscribe(name.to_string()));
+            // A multiplexed connection does not send a command nobody waits for.
+            if self.sharded {
+                tokio::spawn(command);
+            }
         }
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, feature = "testing"))]
     pub(super) fn running(&self) -> bool {
         lock(&self.state).task.is_some()
     }
@@ -212,7 +288,7 @@ impl Shard {
             task.abort();
         }
         state.sink = None;
-        state.publisher = None;
+        self.publisher.close();
         state.subs.clear();
         state.generation += 1;
     }
@@ -224,9 +300,8 @@ impl Shard {
         let mut failing = false;
         let mut backoff = MIN_BACKOFF;
         loop {
-            let error = match timeout(CONNECT_TIMEOUT, self.client.get_async_pubsub()).await {
-                Ok(Ok(pubsub)) => {
-                    let (sink, mut stream) = pubsub.split();
+            let error = match timeout(CONNECT_TIMEOUT, self.connect()).await {
+                Ok(Ok((sink, mut incoming))) => {
                     let error = match self.resubscribe(sink).await {
                         Ok(()) => {
                             if failing {
@@ -237,9 +312,7 @@ impl Shard {
                                     on_reconnect(self.index);
                                 }
                             }
-                            while let Some(message) = stream.next().await {
-                                inner.deliver(message.get_channel_name(), message.get_payload_bytes());
-                            }
+                            incoming.deliver(&inner).await;
                             "connection closed".to_string()
                         }
                         Err(error) => error.to_string(),
@@ -264,7 +337,7 @@ impl Shard {
     }
 
     /// Adopts a fresh connection and subscribes it to every registered name.
-    async fn resubscribe(&self, sink: PubSubSink) -> redis::RedisResult<()> {
+    async fn resubscribe(&self, sink: Sink) -> RedisResult<()> {
         let (generation, names, command) = {
             let mut state = lock(&self.state);
             state.generation += 1;
@@ -274,11 +347,8 @@ impl Shard {
                 .iter()
                 .map(|(name, sub)| (name.clone(), sub.id))
                 .collect();
-            let command = (!names.is_empty()).then(|| {
-                let channels: Vec<String> = names.iter().map(|(name, _)| name.clone()).collect();
-                let mut sink = sink;
-                start(async move { sink.subscribe(&channels).await })
-            });
+            let command = (!names.is_empty())
+                .then(|| start(sink.subscribe(names.iter().map(|(name, _)| name.clone()).collect())));
             (state.generation, names, command)
         };
         if let Some(command) = command {
@@ -303,8 +373,4 @@ impl Shard {
             sub.acked = false;
         }
     }
-}
-
-fn lost_connection(error: &RedisError) -> bool {
-    error.is_io_error() || error.is_connection_dropped() || error.is_unrecoverable_error()
 }

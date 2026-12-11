@@ -1,4 +1,4 @@
-"""Exchange messages between the Rust Redis pub/sub layer and the Python ones, both ways."""
+"""Exchange messages between the Rust Redis layers (pub/sub and queue) and the Python ones, both ways."""
 
 import asyncio
 import itertools
@@ -8,7 +8,9 @@ import sys
 import uuid
 from typing import Any
 
+from channels_redis.core import RedisChannelLayer as ChannelsRedisQueue
 from channels_redis.pubsub import RedisPubSubChannelLayer as ChannelsRedisPubSub
+from fast_channels.layers.redis import RedisChannelLayer as FastChannelsQueue
 from fast_channels.layers.redis import RedisPubSubChannelLayer as FastChannelsPubSub
 
 PEER = sys.argv[1]  # path to the layerpeer binary (cargo build -p chanx-example-layerpeer)
@@ -17,6 +19,7 @@ SHARD_1, SHARD_2 = _hosts[0], _hosts[1]
 PREFIX = "chanxrs"
 
 IMPLS = {"fast_channels": FastChannelsPubSub, "channels_redis": ChannelsRedisPubSub}
+QUEUE_IMPLS = {"fast_channels": FastChannelsQueue, "channels_redis": ChannelsRedisQueue}
 
 # The three dicts chanx puts on the layer, with value types that must survive.
 MESSAGES: list[dict[str, Any]] = [
@@ -66,22 +69,24 @@ async def peer(args: list[str]) -> asyncio.subprocess.Process:
     )
 
 
-def peer_args(hosts: list[str], fmt: str, keys: list[str] | None) -> list[str]:
-    return ["-hosts", ",".join(hosts), "-prefix", PREFIX, "-format", fmt, "-keys", ",".join(keys or [])]
+def peer_args(kind: str, hosts: list[str], fmt: str, keys: list[str] | None) -> list[str]:
+    args = ["-hosts", ",".join(hosts), "-prefix", PREFIX, "-format", fmt, "-keys", ",".join(keys or [])]
+    return args if kind == "pubsub" else ["-layer", kind, *args]
 
 
-def layer(impl: str, hosts: list[str], fmt: str, keys: list[str] | None) -> Any:
-    return IMPLS[impl](hosts=hosts, prefix=PREFIX, serializer_format=fmt, symmetric_encryption_keys=keys)
+def layer(kind: str, impl: str, hosts: list[str], fmt: str, keys: list[str] | None) -> Any:
+    impls = IMPLS if kind == "pubsub" else QUEUE_IMPLS
+    return impls[impl](hosts=hosts, prefix=PREFIX, serializer_format=fmt, symmetric_encryption_keys=keys)
 
 
-async def python_to_rust(impl: str, hosts: list[str], fmt: str, py_keys: list[str] | None, rs_keys: list[str] | None) -> list[str]:
+async def python_to_rust(kind: str, impl: str, hosts: list[str], fmt: str, py_keys: list[str] | None, rs_keys: list[str] | None) -> list[str]:
     """Python group_sends and sends; the Rust layer receives."""
     group = f"g{uuid.uuid4().hex[:12]}"
-    proc = await peer([*peer_args(hosts, fmt, rs_keys), "-mode", "recv", "-group", group, "-n", str(2 * len(MESSAGES))])
+    proc = await peer([*peer_args(kind, hosts, fmt, rs_keys), "-mode", "recv", "-group", group, "-n", str(2 * len(MESSAGES))])
     assert proc.stdout
     ready = (await asyncio.wait_for(proc.stdout.readline(), 5)).decode().split()
     rs_channel = ready[1]
-    py = layer(impl, hosts, fmt, py_keys)
+    py = layer(kind, impl, hosts, fmt, py_keys)
     for msg in MESSAGES:
         await py.group_send(group, msg)
         await py.send(rs_channel, msg)
@@ -107,16 +112,16 @@ async def python_to_rust(impl: str, hosts: list[str], fmt: str, py_keys: list[st
     return problems
 
 
-async def rust_to_python(impl: str, hosts: list[str], fmt: str, py_keys: list[str] | None, rs_keys: list[str] | None) -> list[str]:
+async def rust_to_python(kind: str, impl: str, hosts: list[str], fmt: str, py_keys: list[str] | None, rs_keys: list[str] | None) -> list[str]:
     """The Rust layer group_sends and sends; Python receives."""
     group = f"g{uuid.uuid4().hex[:12]}"
-    py = layer(impl, hosts, fmt, py_keys)
+    py = layer(kind, impl, hosts, fmt, py_keys)
     channel = await py.new_channel()
     await py.group_add(group, channel)
     problems = []
     for msg in MESSAGES:
         for target in (["-group", group], ["-channel", channel]):
-            proc = await peer([*peer_args(hosts, fmt, rs_keys), "-mode", "send", *target, "-msg", json.dumps(peer_input(msg))])
+            proc = await peer([*peer_args(kind, hosts, fmt, rs_keys), "-mode", "send", *target, "-msg", json.dumps(peer_input(msg))])
             _, err = await proc.communicate()
             if proc.returncode:
                 problems.append(f"rust send failed: {err.decode().strip()}")
@@ -140,23 +145,24 @@ def peer_input(v: Any) -> Any:
 async def main() -> int:
     one, two = [SHARD_1], [SHARD_1, SHARD_2]
     k = ["first-key", "second-key"]
-    cases: list[tuple[str, str, list[str], str, list[str] | None, list[str] | None]] = []
-    for impl, fmt, keys, hosts in itertools.product(IMPLS, ["msgpack", "json"], [None, k], [one, two]):
-        for direction in ("py->rs", "rs->py"):
-            cases.append((direction, impl, hosts, fmt, keys, keys))
-    # Key rotation: the receiver knows the sender's key as its second key.
-    for impl in IMPLS:
-        cases.append(("py->rs", impl, two, "msgpack", ["old"], ["new", "old"]))
-        cases.append(("rs->py", impl, two, "msgpack", ["new", "old"], ["old"]))
+    cases: list[tuple[str, str, str, list[str], str, list[str] | None, list[str] | None]] = []
+    for kind in ("pubsub", "queue"):
+        for impl, fmt, keys, hosts in itertools.product(IMPLS, ["msgpack", "json"], [None, k], [one, two]):
+            for direction in ("py->rs", "rs->py"):
+                cases.append((kind, direction, impl, hosts, fmt, keys, keys))
+        # Key rotation: the receiver knows the sender's key as its second key.
+        for impl in IMPLS:
+            cases.append((kind, "py->rs", impl, two, "msgpack", ["old"], ["new", "old"]))
+            cases.append((kind, "rs->py", impl, two, "msgpack", ["new", "old"], ["old"]))
 
     failures = 0
-    for direction, impl, hosts, fmt, py_keys, rs_keys in cases:
+    for kind, direction, impl, hosts, fmt, py_keys, rs_keys in cases:
         run = python_to_rust if direction == "py->rs" else rust_to_python
-        problems = await run(impl, hosts, fmt, py_keys, rs_keys)
+        problems = await run(kind, impl, hosts, fmt, py_keys, rs_keys)
         label = (
             f"{direction:7} {impl:15} {fmt:8} shards={len(hosts)} "
             f"py_keys={py_keys or '-'} rs_keys={rs_keys or '-'}"
-        )
+        ) + ("" if kind == "pubsub" else f" layer={kind}")
         print(("ok  " if not problems else "FAIL") + "  " + label)
         for p in problems[:3]:
             print("        " + p)

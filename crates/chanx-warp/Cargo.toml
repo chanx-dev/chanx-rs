@@ -1,6 +1,10 @@
 [package]
 name = "chanx-warp"
 description = "Mount chanx consumers and AsyncAPI docs as warp filters"
+readme = "README.md"
+documentation = "https://docs.rs/chanx-warp"
+keywords = ["chanx", "websocket", "warp", "asyncapi", "realtime"]
+categories = ["web-programming::websocket", "asynchronous"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

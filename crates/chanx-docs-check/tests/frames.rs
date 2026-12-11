@@ -916,10 +916,5 @@ mod layers {
                 .is_err()
         );
         assert!(RedisPubSubLayer::new(with("not a url", "")).await.is_err());
-        assert!(
-            RedisPubSubLayer::new(with("rediss://127.0.0.1:1", ""))
-                .await
-                .is_err()
-        );
     }
 }

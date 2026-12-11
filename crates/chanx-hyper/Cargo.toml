@@ -1,6 +1,10 @@
 [package]
 name = "chanx-hyper"
 description = "Serve chanx consumers and AsyncAPI docs on hyper, without a web framework"
+readme = "README.md"
+documentation = "https://docs.rs/chanx-hyper"
+keywords = ["chanx", "websocket", "hyper", "asyncapi", "realtime"]
+categories = ["web-programming::websocket", "asynchronous"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

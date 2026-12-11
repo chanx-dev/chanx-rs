@@ -51,16 +51,25 @@
 //!
 //! Every call is cancel safe, so `tokio::time::timeout` and `select!` work on
 //! all of them. For `wss` URLs enable one of the TLS features.
+//!
+//! A builder can also bound every request in time
+//! ([`ClientBuilder::request_timeout`]) and keep the client connected
+//! ([`ClientBuilder::reconnect`]): after an unexpected close it dials again
+//! with backoff, subscribes its topics again and reports each step through
+//! [`Client::watch_state`].
 
 mod client;
+mod driver;
 mod error;
 mod frame;
+mod reconnect;
 mod topic;
 mod url;
 
 pub use client::{Client, ClientBuilder};
 pub use error::{Closed, DecodeError, Error, RequestError, Result};
 pub use frame::{Decode, Frame};
+pub use reconnect::{ConnectionState, Reconnect};
 pub use topic::Topic;
 
 pub use chanx::{

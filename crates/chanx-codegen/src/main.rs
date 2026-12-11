@@ -2,14 +2,18 @@
 //!
 //! ```text
 //! chanx-codegen -o src/chat_client asyncapi.json
+//! chanx-codegen -o src/chat_client http://localhost:8000/asyncapi.yaml
 //! ```
 
 use std::path::Path;
 use std::process::ExitCode;
 
-use chanx_codegen::{Options, generate, load, write};
+use chanx_codegen::{Format, Options, generate_as, load, write};
 
-const USAGE: &str = "usage: chanx-codegen [-o dir] [--no-rustfmt] <schema file, or - for standard input>
+const USAGE: &str =
+    "usage: chanx-codegen [-o dir] [--no-rustfmt] <schema: a file, a URL, or - for standard input>
+  the schema     an AsyncAPI 3 document in JSON or YAML, told apart by the extension
+                 (.json, .yaml, .yml) or else by content
   -o dir         output directory, a module of mod.rs, messages.rs and channels.rs (default: chanx_gen)
   --no-rustfmt   do not format the output with rustfmt";
 
@@ -33,7 +37,8 @@ fn run(args: impl Iterator<Item = String>) -> Result<Vec<String>, String> {
         return Err(format!("want one schema, got {}\n{USAGE}", sources.len()));
     };
     let document = load(source).map_err(|err| err.to_string())?;
-    let files = generate(&document, &options).map_err(|err| err.to_string())?;
+    let format = Format::of(source).unwrap_or_else(|| Format::sniff(&document));
+    let files = generate_as(&document, format, &options).map_err(|err| err.to_string())?;
     write(&out, &files).map_err(|err| err.to_string())?;
     Ok(files
         .keys()

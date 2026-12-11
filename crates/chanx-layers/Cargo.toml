@@ -1,6 +1,10 @@
 [package]
 name = "chanx-layers"
 description = "Channel layer for chanx: named channels, groups and fan-out across processes, wire-compatible with channels_redis"
+readme = "README.md"
+documentation = "https://docs.rs/chanx-layers"
+keywords = ["chanx", "channels", "redis", "pubsub", "websocket"]
+categories = ["asynchronous", "network-programming", "web-programming::websocket"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,6 +17,10 @@ authors.workspace = true
 default = []
 msgpack = ["dep:rmpv"]
 redis = ["msgpack", "dep:redis", "dep:crc32fast", "dep:futures-util", "tokio/rt"]
+# rediss:// hosts, on rustls with the ring provider (no OpenSSL).
+redis-tls = ["redis", "redis/tokio-rustls-comp", "redis/tls-rustls-insecure", "dep:rustls"]
+# Hosts whose master is found through Redis Sentinel.
+redis-sentinel = ["redis", "redis/sentinel"]
 testing = ["tokio/rt"]
 
 [dependencies]
@@ -24,8 +32,9 @@ crc32fast = { version = "1.5", optional = true }
 futures-util = { workspace = true, optional = true }
 hmac = "0.12"
 rand = "0.9"
-redis = { version = "1.8", optional = true, default-features = false, features = ["tokio-comp", "connection-manager"] }
+redis = { version = "1.8", optional = true, default-features = false, features = ["tokio-comp"] }
 rmpv = { version = "1.3", optional = true }
+rustls = { version = "0.23", optional = true, default-features = false, features = ["ring", "std"] }
 serde_json.workspace = true
 sha2 = "0.10"
 thiserror.workspace = true

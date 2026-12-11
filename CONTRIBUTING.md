@@ -14,4 +14,5 @@ Thanks for helping. The short version:
 4. A new framework adapter is its own crate and passes `chanx-adapter-tests` unchanged.
 
 Commits follow [Conventional Commits](https://www.conventionalcommits.org/). The
-conventions for code and comments are in [AGENTS.md](AGENTS.md).
+conventions for code and comments are in [AGENTS.md](AGENTS.md), and how a release is
+made in [RELEASING.md](RELEASING.md).

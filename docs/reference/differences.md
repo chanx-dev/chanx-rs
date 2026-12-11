@@ -23,7 +23,7 @@ answers, and the differential test asserts them.
 | --- | --- | --- |
 | `send_message_immediately` | yields after each send | not needed: each connection has a writer |
 | Handler concurrency | one task per message | one task per frame; `RouteOptions::sequential` and `max_in_flight` to limit it, `ordered` topics to keep a topic's frames in order |
-| Redis queue layer (`RedisChannelLayer`) | available | not yet; the pub/sub layer only |
+| Redis queue layer (`RedisChannelLayer`) | available | available as `RedisQueueLayer`. It never writes the in-flight backup key, and a direct send to a process-local channel goes to the shard the receiver reads |
 | Authentication before the upgrade | after the socket is accepted | the same by default; `reject_before_upgrade` answers an HTTP 401 or 403 instead of upgrading |
 | Disconnect hook | `disconnect()` runs after the groups are left | `on_disconnect` runs before, so it can still broadcast to them |
 | Groups of a mixin | a subclass's `groups` replaces its parent's | each `#[groups]` hook, the mixins' included, adds to the consumer's |

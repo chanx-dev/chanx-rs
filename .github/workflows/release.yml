@@ -1,0 +1,65 @@
+name: Release
+
+# make release commits the version as "chore(release): X.Y.Z"; this publishes it to
+# crates.io, tags it and deploys the docs once CI passes on that commit. A version on
+# crates.io is there for good, so nothing is published before the tests are green.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_commit.message, 'chore(release):')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+      # The version CHANGELOG.md opens on, when it has no tag yet. Publishing comes before
+      # the tag, so a re-run finishes whatever a failed run left.
+      - name: Pending tag
+        id: pending
+        run: echo "tag=$(scripts/release.sh --pending)" | tee -a "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.pending.outputs.tag != ''
+      # A token and not Trusted Publishing: crates.io refuses the OIDC exchange for runs
+      # triggered by workflow_run. See RELEASING.md.
+      - name: Publish to crates.io
+        if: steps.pending.outputs.tag != ''
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: scripts/release.sh --publish
+      - name: Tag and release
+        if: steps.pending.outputs.tag != ''
+        env:
+          TAG: ${{ steps.pending.outputs.tag }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          scripts/release.sh --notes "$TAG" >"$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --target "$SHA" --title "$TAG" \
+            --notes-file "$RUNNER_TEMP/notes.md"
+
+  docs:
+    needs: release
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/docs.yml

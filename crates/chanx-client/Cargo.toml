@@ -1,6 +1,10 @@
 [package]
 name = "chanx-client"
 description = "A typed WebSocket client for chanx servers: requests, pushed frames and topics on tokio"
+readme = "README.md"
+documentation = "https://docs.rs/chanx-client"
+keywords = ["chanx", "websocket", "client", "asyncapi", "tokio"]
+categories = ["web-programming::websocket", "asynchronous", "network-programming"]
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -33,4 +37,4 @@ chanx = { workspace = true }
 chanx-axum = { path = "../chanx-axum" }
 chanx-example-twin = { path = "../../examples/twin" }
 schemars = { workspace = true }
-tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time", "io-util"] }

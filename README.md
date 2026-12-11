@@ -149,11 +149,11 @@ an HTTP endpoint that pushes to sockets.
 | Crate | What |
 | --- | --- |
 | `chanx` | Messages, consumers, topics, the engine, publisher, AsyncAPI, the test client |
-| `chanx-layers` | Channel layers: in-memory, and Redis pub/sub (feature `redis`), wire compatible with `channels_redis`, fast-channels and the Go and JS layers |
+| `chanx-layers` | Channel layers: in-memory, and Redis pub/sub and queue (feature `redis`; `redis-tls`, `redis-sentinel`), wire compatible with `channels_redis`, fast-channels and the Go and JS layers |
 | `chanx-protocol` | The wire protocol: envelope, problem details, topic patterns, group names, key casing |
 | `chanx-axum`, `chanx-actix`, `chanx-warp`, `chanx-poem`, `chanx-salvo`, `chanx-rocket`, `chanx-hyper` | Framework adapters, each passing the same suite over a real socket |
-| `chanx-client` | A typed client on tokio-tungstenite |
-| `chanx-codegen` | Generates a typed Rust client from an AsyncAPI document |
+| `chanx-client` | A typed client on tokio-tungstenite, with request timeouts and opt-in reconnect |
+| `chanx-codegen` | Generates a typed Rust client from an AsyncAPI document (JSON or YAML, a file or a URL) |
 
 ## Redis
 
