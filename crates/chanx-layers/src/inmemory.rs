@@ -72,7 +72,13 @@ struct State {
     channels: HashMap<String, Queue>,
     /// group -> channel -> joined at
     groups: HashMap<String, HashMap<String, Instant>>,
+    /// When the next sweep of every channel and group is due.
+    next_sweep: Option<Instant>,
 }
+
+/// The longest a sweep is put off. Sweeping on every call made a broadcast cost the
+/// square of its group's size.
+const SWEEP_EVERY: Duration = Duration::from_secs(1);
 
 /// The in-memory channel layer.
 pub struct InMemoryLayer {
@@ -169,6 +175,10 @@ impl State {
     /// Drops expired messages and memberships. A channel with an expired
     /// message is taken out of every group: nobody is reading it.
     fn clean_expired(&mut self, now: Instant, group_expiry: Duration) {
+        if self.next_sweep.is_some_and(|due| now < due) {
+            return;
+        }
+        self.next_sweep = Some(now + SWEEP_EVERY);
         let mut expired = Vec::new();
         for (name, queue) in &mut self.channels {
             let before = queue.items.len();
@@ -224,7 +234,17 @@ impl Layer for InMemoryLayer {
                 if self.closed.is_closed() {
                     return Err(LayerError::Closed);
                 }
-                state.clean_expired(Instant::now(), self.group_expiry);
+                let now = Instant::now();
+                // An expired message is never delivered, and it costs its channel its groups.
+                if state
+                    .queue(channel, capacity)
+                    .items
+                    .front()
+                    .is_some_and(|e| e.expires < now)
+                {
+                    state.next_sweep = None;
+                }
+                state.clean_expired(now, self.group_expiry);
                 let queue = state.queue(channel, capacity);
                 if let Some(entry) = queue.items.pop_front() {
                     if !queue.items.is_empty() {
@@ -303,7 +323,13 @@ impl Layer for InMemoryLayer {
                 expires: now + self.expiry,
                 message: message.clone(),
             };
-            let _ = state.push(&channel, capacity, entry);
+            if state.push(&channel, capacity, entry).is_err() {
+                tracing::warn!(
+                    channel,
+                    capacity,
+                    "in-memory layer: channel full, message dropped"
+                );
+            }
         }
         Ok(())
     }

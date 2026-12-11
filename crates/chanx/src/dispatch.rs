@@ -511,7 +511,7 @@ impl Conn {
                     && let Some(action) = forwarded.get(FIELD_ACTION).and_then(Value::as_str)
                     && !config.log_ignored.iter().any(|a| a == action)
                 {
-                    tracing::info!(conn_id = %self.id(), sent_action = action, "Websocket sent");
+                    tracing::info!(conn_id = %self.id(), sent_action = %action, "Websocket sent");
                 }
                 let _ = self.write(encode_raw(forwarded, self.route().camelize)).await;
                 if self.route().send_completion {
