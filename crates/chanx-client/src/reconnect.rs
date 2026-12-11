@@ -3,6 +3,7 @@ use std::time::Duration;
 
 /// Where a connection stands; watch it with [`Client::watch_state`](crate::Client::watch_state).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ConnectionState {
     Open,
     /// The connection dropped; `attempt` counts from 1 and starts over after

@@ -13,6 +13,7 @@ pub enum Incoming {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub enum TransportError {
     /// The connection was closed by either side.
     #[error("websocket closed: {code} {reason}")]

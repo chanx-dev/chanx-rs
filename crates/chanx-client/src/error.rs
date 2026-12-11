@@ -76,6 +76,7 @@ impl RequestError {
 
 /// A frame that does not fit the type it was decoded as.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum DecodeError {
     #[error("chanx: unexpected {:?} frame, want {expected}", frame.action())]
     Unexpected { expected: String, frame: Box<Frame> },

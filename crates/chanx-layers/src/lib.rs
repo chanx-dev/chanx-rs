@@ -29,6 +29,7 @@ pub type Message = serde_json::Map<String, serde_json::Value>;
 
 /// Errors of every layer backend.
 #[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
 pub enum LayerError {
     #[error("layers: channel full")]
     ChannelFull,

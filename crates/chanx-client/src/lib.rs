@@ -2,6 +2,10 @@
 //! types a Rust server declares serve both ends, and `chanx-codegen` writes
 //! them from an AsyncAPI document for the others.
 //!
+//! A crate that only talks to a server can derive its messages through this crate, without
+//! depending on `chanx`: `#[derive(chanx_client::Message)]` with
+//! `#[message(action = "chat", crate = "chanx_client")]`.
+//!
 //! ```no_run
 //! use chanx::Message;
 //! use chanx_client::Client;
@@ -72,9 +76,12 @@ pub use frame::{Decode, Frame};
 pub use reconnect::{ConnectionState, Reconnect};
 pub use topic::Topic;
 
+/// What `derive(Message)` expands to; not part of the public API.
+#[doc(hidden)]
+pub use chanx::__private;
 pub use chanx::{
     AuthenticationMessage, AuthenticationPayload, CompleteMessage, ErrorMessage, EventCompleteMessage,
-    GroupCompleteMessage, IntoOutgoing, Message, Outgoing, PingMessage, PongMessage, SubscribedMessage,
-    UnsubscribedMessage,
+    GroupCompleteMessage, IntoOutgoing, Message, MessageInfo, Outgoing, PingMessage, PongMessage,
+    SubscribedMessage, UnsubscribedMessage,
 };
 pub use chanx_protocol::{self as protocol, ProblemDetails};

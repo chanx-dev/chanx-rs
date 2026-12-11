@@ -245,6 +245,8 @@ async fn connect_and_stay(base_url: &str, name: &str) -> chanx_client::Result<Cl
                 ConnectionState::Open => println!("connected"),
                 ConnectionState::Reconnecting { attempt } => println!("reconnecting, attempt {attempt}"),
                 ConnectionState::Closed => println!("closed"),
+                // The enum may gain states: keep a fallback arm.
+                _ => {}
             }
         }
     });
