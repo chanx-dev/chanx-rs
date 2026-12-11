@@ -376,6 +376,9 @@ async fn concurrency_modes() {
     };
     engine.topic_route("/ordered/{id}", topic(true)).unwrap();
     engine.topic_route("/unordered/{id}", topic(false)).unwrap();
+    engine
+        .topic_route_with("/capped/{id}", topic(true), RouteOptions::new().max_in_flight(1))
+        .unwrap();
 
     let frames = [
         json!({"action": "slow", "payload": 120}),
@@ -387,6 +390,8 @@ async fn concurrency_modes() {
     assert_eq!(order_of(&engine, "/sequential", &frames).await, [120, 10]);
     assert_eq!(order_of(&engine, "/one", &frames).await, [120, 10]);
     assert_eq!(order_of(&engine, "/ordered/1", &frames).await, [120, 10]);
+    // The limit also holds frames queued behind an ordered topic.
+    assert_eq!(order_of(&engine, "/capped/1", &frames).await, [120, 10]);
 }
 
 #[tokio::test]
@@ -540,4 +545,25 @@ async fn definition_mistakes_are_reported_at_mount() {
     assert_eq!(engine.lookup("/x/fixed").unwrap().0.path(), "/x/fixed");
     assert_eq!(engine.lookup("/x/other").unwrap().1.get("id"), "other");
     assert!(engine.lookup("/nowhere").is_none());
+}
+
+mod reexported {
+    pub use chanx::*;
+}
+
+#[derive(Debug, Message)]
+#[message(action = "via", crate = "crate::reexported")]
+struct ViaMessage {
+    payload: u8,
+}
+
+#[test]
+fn derive_through_a_reexporting_crate() {
+    assert_eq!(<ViaMessage as chanx::Message>::ACTION, "via");
+    assert_eq!(
+        Outgoing::from_message(&ViaMessage { payload: 3 })
+            .unwrap()
+            .payload,
+        json!(3)
+    );
 }

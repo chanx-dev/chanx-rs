@@ -145,6 +145,8 @@ cleanup.
   frame size.
 - For a `WebSocket::channel` route of your own, `chanx_rocket::RocketTransport` wraps
   the rocket_ws stream.
+- The first subprotocol the client offers that the route accepts is echoed in the
+  handshake response. See [Authentication](../guide/authentication.md#read-a-token).
 
 See also: [Authentication](../guide/authentication.md),
 [AsyncAPI](../guide/asyncapi.md), [Concurrency](../guide/concurrency.md#shut-down).

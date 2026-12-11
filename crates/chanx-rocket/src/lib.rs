@@ -1,6 +1,8 @@
 //! Mounts chanx consumers on a [Rocket](rocket) instance. Routes are Rocket
 //! routes, so its fairings, catchers and mount points apply to the handshake
 //! as to any HTTP request.
+//! The first subprotocol a client offers that the route accepts is echoed in the
+//! handshake response.
 //!
 //! ```no_run
 //! use chanx::asyncapi::{AsyncApi, Info};
@@ -27,6 +29,7 @@ use chanx::{Engine, Incoming, Params, Query, Request, Route, Transport, Transpor
 use rocket::futures::{SinkExt, StreamExt};
 use rocket::http::{ContentType, Method, Status};
 use rocket::request::FromRequest;
+use rocket::response::Responder;
 use rocket::route::{Handler, Outcome};
 use rocket::{Data, request};
 use rocket_ws::frame::CloseFrame;
@@ -142,13 +145,22 @@ impl Handler for Upgrade {
             max_frame_size: max,
             ..Default::default()
         };
+        let protocol = route.select_subprotocol(&request);
         let channel = ws.config(config).channel(move |socket| {
             Box::pin(async move {
                 engine.serve(&route, RocketTransport(socket), request).await;
                 Ok(())
             })
         });
-        Outcome::from(http, channel)
+        // rocket_ws has no subprotocol setting: the header goes on its response.
+        let mut response = match channel.respond_to(http) {
+            Ok(response) => response,
+            Err(status) => return Outcome::Error(status),
+        };
+        if let Some(protocol) = protocol {
+            response.set_raw_header("Sec-WebSocket-Protocol", protocol);
+        }
+        Outcome::Success(response)
     }
 }
 

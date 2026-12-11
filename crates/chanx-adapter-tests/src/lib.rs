@@ -171,7 +171,11 @@ pub fn engine() -> Engine {
     let mount = || -> chanx::Result<()> {
         engine.route("/ws/room/{room}", RoomConsumer)?;
         // Authenticates after the upgrade: an authentication message, then a close.
-        engine.route("/ws/secure", SecureConsumer)?;
+        engine.route_with(
+            "/ws/secure",
+            SecureConsumer,
+            RouteOptions::new().subprotocols(["bearer"]),
+        )?;
         engine.route_with(
             "/ws/guarded",
             SecureConsumer,
@@ -423,6 +427,25 @@ pub async fn run(addr: &str, engine: &Engine, options: Options) {
         .await
         .expect("guarded connection");
     assert_eq!(frame(&mut guarded).await["payload"]["status_code"], 200);
+
+    // A token offered as a subprotocol: the accepted one is echoed, as a browser requires.
+    let mut request = format!("ws://{addr}/ws/secure")
+        .into_client_request()
+        .expect("request");
+    request.headers_mut().insert(
+        "sec-websocket-protocol",
+        "bearer, good".parse().expect("header value"),
+    );
+    let (mut sub, response) = connect_async(request).await.expect("subprotocol handshake");
+    assert_eq!(
+        response
+            .headers()
+            .get("sec-websocket-protocol")
+            .and_then(|v| v.to_str().ok()),
+        Some("bearer"),
+        "the selected subprotocol"
+    );
+    assert_eq!(frame(&mut sub).await["payload"]["status_code"], 200);
 
     // A user set by framework middleware.
     if options.middleware {

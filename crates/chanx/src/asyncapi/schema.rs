@@ -119,8 +119,13 @@ fn message(title: &str, info: &MessageInfo, payload: Option<Value>) -> Value {
                 schema
             };
             let mut schema = property("payload", schema, required);
-            if let (false, true, Some(map)) = (required, declared.nullable, schema.as_object_mut()) {
-                map.entry("default").or_insert(Value::Null);
+            let default = match declared.default_value() {
+                Some(value) => Some(value),
+                None if !required && declared.nullable => Some(Value::Null),
+                None => None,
+            };
+            if let (Some(default), Some(map)) = (default, schema.as_object_mut()) {
+                map.entry("default").or_insert(default);
                 map.sort_keys();
             }
             schema

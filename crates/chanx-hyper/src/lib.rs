@@ -1,6 +1,8 @@
 //! Serves chanx consumers on [hyper] alone, for apps without a web framework.
 //! The service answers the engine's WebSocket routes, the AsyncAPI docs when
 //! configured, and 404 for everything else. HTTP/1 only.
+//! The first subprotocol a client offers that the route accepts is echoed in the
+//! handshake response.
 //!
 //! ```no_run
 //! use chanx::asyncapi::{AsyncApi, Info};
@@ -33,7 +35,10 @@ use chanx::{Engine, Incoming, Request, Transport, TransportError};
 use futures_util::{SinkExt, StreamExt};
 use http_body_util::Full;
 use hyper::body::Bytes;
-use hyper::header::{CONNECTION, CONTENT_TYPE, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, UPGRADE};
+use hyper::header::{
+    CONNECTION, CONTENT_TYPE, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, SEC_WEBSOCKET_PROTOCOL, UPGRADE,
+};
+use hyper::http::HeaderValue;
 use hyper::http::request::Parts;
 use hyper::server::conn::http1;
 use hyper::upgrade::{OnUpgrade, Upgraded};
@@ -134,6 +139,9 @@ impl ChanxService {
         let config = WebSocketConfig::default()
             .max_message_size(max)
             .max_frame_size(max);
+        let protocol = route
+            .select_subprotocol(&request)
+            .and_then(|protocol| HeaderValue::from_str(&protocol).ok());
         let engine = self.engine;
         tokio::spawn(async move {
             if let Ok(upgraded) = on_upgrade.await {
@@ -143,13 +151,17 @@ impl ChanxService {
                 engine.serve(&route, HyperTransport(socket), request).await;
             }
         });
-        Response::builder()
+        let mut response = Response::builder()
             .status(StatusCode::SWITCHING_PROTOCOLS)
             .header(CONNECTION, "upgrade")
             .header(UPGRADE, "websocket")
             .header(SEC_WEBSOCKET_ACCEPT, accept)
             .body(Full::default())
-            .expect("static response head")
+            .expect("static response head");
+        if let Some(protocol) = protocol {
+            response.headers_mut().insert(SEC_WEBSOCKET_PROTOCOL, protocol);
+        }
+        response
     }
 }
 

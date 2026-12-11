@@ -1,6 +1,8 @@
 //! Mounts chanx consumers on an [actix-web](actix_web) app. Routes are actix
 //! resources, so its middleware, guards and scopes apply to the handshake as
 //! to any HTTP request.
+//! The first subprotocol a client offers that the route accepts is echoed in the
+//! handshake response.
 //!
 //! ```no_run
 //! use actix_web::{App, HttpServer};
@@ -26,7 +28,7 @@ use std::time::Duration;
 
 use actix_web::dev::{AppService, Extensions, HttpServiceFactory};
 use actix_web::http::StatusCode;
-use actix_web::http::header::ContentType;
+use actix_web::http::header::{ContentType, HeaderValue, SEC_WEBSOCKET_PROTOCOL};
 use actix_web::{HttpMessage, HttpRequest, HttpResponse, Resource, web};
 use actix_ws::{AggregatedMessage, AggregatedMessageStream, CloseReason, Session};
 use async_trait::async_trait;
@@ -120,7 +122,12 @@ async fn upgrade(
             .content_type(ContentType::json())
             .body(err.body()));
     }
-    let (response, session, stream) = actix_ws::handle(&http, body)?;
+    let (mut response, session, stream) = actix_ws::handle(&http, body)?;
+    if let Some(protocol) = route.select_subprotocol(&request)
+        && let Ok(protocol) = HeaderValue::from_str(&protocol)
+    {
+        response.headers_mut().insert(SEC_WEBSOCKET_PROTOCOL, protocol);
+    }
     let max = engine.config().max_frame_size.unwrap_or(usize::MAX);
     let stream = stream
         .max_frame_size(max)

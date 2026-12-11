@@ -163,6 +163,8 @@ their handlers and cleanup, and then stop the server through its handle.
 - For an upgrade handler of your own, `chanx_actix::ActixTransport::new(session,
   stream)` wraps an actix-ws session. Create it inside a handler: it spawns a task on
   the current worker.
+- The first subprotocol the client offers that the route accepts is echoed in the
+  handshake response. See [Authentication](../guide/authentication.md#read-a-token).
 
 See also: [Authentication](../guide/authentication.md),
 [AsyncAPI](../guide/asyncapi.md), [Concurrency](../guide/concurrency.md#shut-down).

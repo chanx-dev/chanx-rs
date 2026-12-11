@@ -23,7 +23,8 @@ use syn::{
 ///
 /// Container attributes: `action = "..."` (required), `name = "..."` (the
 /// AsyncAPI name, the type name by default) and `description = "..."` (the doc
-/// comment by default). A unit struct has a null payload; an `Option<T>`
+/// comment by default), and `crate = "path"` when the `chanx` items are reached through
+/// another crate that re-exports them, such as `chanx_client`. A unit struct has a null payload; an `Option<T>`
 /// payload may be absent or null; `#[message(default)]` on the payload field
 /// makes it optional, filled with `Default::default()`.
 #[proc_macro_derive(Message, attributes(message))]
@@ -129,6 +130,7 @@ fn expand_message(input: &DeriveInput) -> Result<TokenStream2> {
     let mut action = None;
     let mut name = ident.to_string();
     let mut description = doc_of(&input.attrs);
+    let mut krate: syn::Path = syn::parse_quote!(::chanx);
     for attr in input.attrs.iter().filter(|a| a.path().is_ident("message")) {
         attr.parse_nested_meta(|meta| {
             if meta.path.is_ident("action") {
@@ -137,8 +139,10 @@ fn expand_message(input: &DeriveInput) -> Result<TokenStream2> {
                 name = string(&meta)?;
             } else if meta.path.is_ident("description") {
                 description = Some(string(&meta)?);
+            } else if meta.path.is_ident("crate") {
+                krate = meta.value()?.parse::<LitStr>()?.parse()?;
             } else {
-                return Err(meta.error("expected `action`, `name` or `description`"));
+                return Err(meta.error("expected `action`, `name`, `description` or `crate`"));
             }
             Ok(())
         })?;
@@ -170,7 +174,7 @@ fn expand_message(input: &DeriveInput) -> Result<TokenStream2> {
         }
     };
     let description = optional(&description);
-    let info = quote!(::chanx::MessageInfo::new::<Self>(#action, #name, #description));
+    let info = quote!(#krate::MessageInfo::new::<Self>(#action, #name, #description));
 
     let Some((field, member)) = field else {
         let construct = match &data.fields {
@@ -178,15 +182,15 @@ fn expand_message(input: &DeriveInput) -> Result<TokenStream2> {
             _ => quote!(Self {}),
         };
         return Ok(quote! {
-            impl ::chanx::Message for #ident {
+            impl #krate::Message for #ident {
                 const ACTION: &'static str = #action;
-                fn info() -> ::chanx::MessageInfo {
+                fn info() -> #krate::MessageInfo {
                     #info
                 }
-                fn payload_value(&self) -> ::core::result::Result<::chanx::__private::serde_json::Value, ::chanx::__private::serde_json::Error> {
-                    ::core::result::Result::Ok(::chanx::__private::serde_json::Value::Null)
+                fn payload_value(&self) -> ::core::result::Result<#krate::__private::serde_json::Value, #krate::__private::serde_json::Error> {
+                    ::core::result::Result::Ok(#krate::__private::serde_json::Value::Null)
                 }
-                fn from_payload(_: ::core::option::Option<::chanx::__private::serde_json::Value>) -> ::core::result::Result<Self, ::chanx::__private::serde_json::Error> {
+                fn from_payload(_: ::core::option::Option<#krate::__private::serde_json::Value>) -> ::core::result::Result<Self, #krate::__private::serde_json::Error> {
                     ::core::result::Result::Ok(#construct)
                 }
             }
@@ -212,22 +216,27 @@ fn expand_message(input: &DeriveInput) -> Result<TokenStream2> {
             ty,
             true,
             false,
-            quote!(::chanx::__private::decode_payload(::core::option::Option::None)?),
+            quote!(#krate::__private::decode_payload(::core::option::Option::None)?),
         ),
     };
+    let declare = if defaulted && option_inner(ty).is_none() {
+        quote!(#info.with_default_payload::<#schema_ty>())
+    } else {
+        quote!(#info.with_payload::<#schema_ty>(#required, #nullable))
+    };
     Ok(quote! {
-        impl ::chanx::Message for #ident {
+        impl #krate::Message for #ident {
             const ACTION: &'static str = #action;
-            fn info() -> ::chanx::MessageInfo {
-                #info.with_payload::<#schema_ty>(#required, #nullable)
+            fn info() -> #krate::MessageInfo {
+                #declare
             }
-            fn payload_value(&self) -> ::core::result::Result<::chanx::__private::serde_json::Value, ::chanx::__private::serde_json::Error> {
-                ::chanx::__private::serde_json::to_value(&self.#member)
+            fn payload_value(&self) -> ::core::result::Result<#krate::__private::serde_json::Value, #krate::__private::serde_json::Error> {
+                #krate::__private::serde_json::to_value(&self.#member)
             }
-            fn from_payload(payload: ::core::option::Option<::chanx::__private::serde_json::Value>) -> ::core::result::Result<Self, ::chanx::__private::serde_json::Error> {
+            fn from_payload(payload: ::core::option::Option<#krate::__private::serde_json::Value>) -> ::core::result::Result<Self, #krate::__private::serde_json::Error> {
                 ::core::result::Result::Ok(Self {
                     #member: match payload {
-                        ::core::option::Option::Some(value) => ::chanx::__private::serde_json::from_value(value)?,
+                        ::core::option::Option::Some(value) => #krate::__private::serde_json::from_value(value)?,
                         ::core::option::Option::None => #absent,
                     },
                 })

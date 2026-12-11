@@ -749,3 +749,45 @@ fn formats() {
     assert!(html.contains(r#"url: "/asyncapi.json?a=\"<\/script>","#));
     assert!(html.contains("@asyncapi/react-component@3.2.2/browser/standalone/index.js"));
 }
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+struct Paging {
+    page: u32,
+    size: u32,
+}
+
+#[derive(Message)]
+#[message(action = "list")]
+struct ListMessage {
+    #[message(default)]
+    payload: Paging,
+}
+
+#[test]
+fn declared_security_schemes_and_default_payloads() {
+    let engine = Engine::new();
+    let consumer = chanx::ConsumerBuilder::new("ListConsumer")
+        .credentials([chanx::Credential::query("token", "A token")])
+        .on(|_: Context, _: ListMessage| async { Ok::<_, chanx::Error>(()) });
+    engine.route("/ws/list", consumer).unwrap();
+    let info = Info::new("Lists", "1.0.0")
+        .security_scheme("oauth", json!({"type": "oauth2", "flows": {}}))
+        .security_scheme(
+            "query_token",
+            json!({"type": "httpApiKey", "name": "token", "in": "query", "description": "Declared"}),
+        );
+    let document = AsyncApi::new(&engine, info).document();
+    let schemes = &document["components"]["securitySchemes"];
+    assert_eq!(schemes["oauth"]["type"], "oauth2");
+    assert_eq!(
+        schemes["query_token"]["description"], "Declared",
+        "a declared scheme wins"
+    );
+    let payload = &document["components"]["schemas"]["ListMessage"]["properties"]["payload"];
+    assert_eq!(payload["default"], json!({"page": 0, "size": 0}));
+    assert!(
+        document["components"]["schemas"]["ListMessage"]
+            .get("required")
+            .is_none_or(|r| !r.as_array().unwrap().contains(&json!("payload")))
+    );
+}

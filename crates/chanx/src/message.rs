@@ -73,9 +73,15 @@ pub struct PayloadInfo {
     pub type_name: String,
     root: fn() -> Value,
     sub: fn(&mut SchemaGenerator) -> Schema,
+    default: Option<fn() -> Value>,
 }
 
 impl PayloadInfo {
+    /// The value a frame without a payload gets, for a `#[message(default)]` payload.
+    pub fn default_value(&self) -> Option<Value> {
+        self.default.map(|make| make())
+    }
+
     /// The payload's schema as a standalone document, references in `$defs`.
     pub fn root_schema(&self) -> Value {
         (self.root)()
@@ -118,7 +124,17 @@ impl MessageInfo {
             type_name: T::schema_name().into_owned(),
             root: root_schema::<T>,
             sub: sub_schema::<T>,
+            default: None,
         });
+        self
+    }
+
+    /// Declares an optional payload of type `T` that defaults to `T::default()`.
+    pub fn with_default_payload<T: JsonSchema + Serialize + Default>(mut self) -> Self {
+        self = self.with_payload::<T>(false, false);
+        if let Some(payload) = &mut self.payload {
+            payload.default = Some(|| serde_json::to_value(T::default()).unwrap_or(Value::Null));
+        }
         self
     }
 }

@@ -142,6 +142,8 @@ It closes every socket with code 1001 and waits for their handlers and cleanup.
   size.
 - For an upgrade handler of your own, `chanx_poem::PoemTransport` wraps a poem
   `WebSocketStream`.
+- The first subprotocol the client offers that the route accepts is echoed in the
+  handshake response. See [Authentication](../guide/authentication.md#read-a-token).
 
 See also: [Authentication](../guide/authentication.md),
 [AsyncAPI](../guide/asyncapi.md), [Concurrency](../guide/concurrency.md#shut-down).

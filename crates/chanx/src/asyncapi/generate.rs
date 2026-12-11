@@ -350,6 +350,9 @@ pub(super) fn generate(engine: &Engine, info: &Info) -> Value {
     let routes: Vec<RouteInfo> = engine.routes().iter().map(|route| route.info()).collect();
     let mut entries = entries(&routes);
     let mut generator = Generator::default();
+    for (name, scheme) in &info.security_schemes {
+        generator.schemes.insert(name.clone(), scheme.clone());
+    }
     let problems = engine.config().error_format != ErrorFormat::Pydantic;
     if problems {
         generator

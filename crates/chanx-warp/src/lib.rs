@@ -1,6 +1,8 @@
 //! Mounts chanx consumers as [warp] filters. Each route becomes a path filter
 //! built from its pattern, so the filters compose like any other: under a
 //! prefix, next to other routes, behind `or`.
+//! The first subprotocol a client offers that the route accepts is echoed in the
+//! handshake response.
 //!
 //! ```no_run
 //! use chanx::asyncapi::{AsyncApi, Info};
@@ -36,8 +38,8 @@ use futures_util::{SinkExt, StreamExt};
 use warp::filters::BoxedFilter;
 use warp::filters::path::FullPath;
 use warp::filters::ws::{Message, WebSocket, Ws};
-use warp::http::header::CONTENT_TYPE;
-use warp::http::{Extensions, StatusCode};
+use warp::http::header::{CONTENT_TYPE, SEC_WEBSOCKET_PROTOCOL};
+use warp::http::{Extensions, HeaderValue, StatusCode};
 use warp::reply::{Reply, Response};
 use warp::{Filter, Rejection};
 
@@ -138,12 +140,19 @@ async fn upgrade(engine: Engine, route: Arc<Route>, ws: Ws, request: Request) ->
         return warp::reply::with_status(body, status).into_response();
     }
     let max = engine.config().max_frame_size.unwrap_or(usize::MAX);
-    ws.max_message_size(max)
+    let protocol = route.select_subprotocol(&request);
+    let mut response = ws
+        .max_message_size(max)
         .max_frame_size(max)
         .on_upgrade(move |socket| async move {
             engine.serve(&route, WarpTransport(socket), request).await;
         })
-        .into_response()
+        .into_response();
+    // warp's upgrade has no subprotocol setting: the header goes on its reply.
+    if let Some(protocol) = protocol.and_then(|protocol| HeaderValue::from_str(&protocol).ok()) {
+        response.headers_mut().insert(SEC_WEBSOCKET_PROTOCOL, protocol);
+    }
+    response
 }
 
 /// Serves the AsyncAPI page at path, the JSON document at `{path}.json` and

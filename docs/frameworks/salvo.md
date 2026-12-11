@@ -156,6 +156,8 @@ the server through the handle.
   size.
 - For an upgrade handler of your own, `chanx_salvo::SalvoTransport` wraps a salvo
   `WebSocket`.
+- The first subprotocol the client offers that the route accepts is echoed in the
+  handshake response. See [Authentication](../guide/authentication.md#read-a-token).
 
 See also: [Authentication](../guide/authentication.md),
 [AsyncAPI](../guide/asyncapi.md), [Concurrency](../guide/concurrency.md#shut-down).

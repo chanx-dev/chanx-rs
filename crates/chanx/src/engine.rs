@@ -45,6 +45,10 @@ pub struct Config {
     /// Runs authentication before the upgrade and answers a failure with an
     /// HTTP status instead of an authentication message and close.
     pub reject_before_upgrade: bool,
+    /// The WebSocket subprotocols the server accepts. The first one a client offers that
+    /// is listed here is echoed in the handshake, which a browser requires before it opens
+    /// a socket it offered subprotocols for.
+    pub subprotocols: Vec<String>,
     pub(crate) on_validation_error: Option<ValidationHook>,
     pub(crate) on_handler_error: Option<FailureHook>,
     pub(crate) on_event_error: Option<FailureHook>,
@@ -64,6 +68,7 @@ impl Default for Config {
             disconnect_timeout: Duration::from_secs(5),
             max_frame_size: Some(16 << 20),
             reject_before_upgrade: false,
+            subprotocols: Vec::new(),
             on_validation_error: None,
             on_handler_error: None,
             on_event_error: None,
@@ -111,6 +116,13 @@ impl EngineBuilder {
         disconnect_timeout: Duration,
         max_frame_size: Option<usize>,
         reject_before_upgrade: bool,
+    }
+
+    /// The WebSocket subprotocols the server accepts, such as `["bearer"]` for clients
+    /// that pass a token as `Sec-WebSocket-Protocol: bearer, <token>`.
+    pub fn subprotocols<S: Into<String>>(mut self, protocols: impl IntoIterator<Item = S>) -> Self {
+        self.config.subprotocols = protocols.into_iter().map(Into::into).collect();
+        self
     }
 
     pub fn log_ignored<S: Into<String>>(mut self, actions: impl IntoIterator<Item = S>) -> Self {
@@ -204,6 +216,7 @@ pub struct RouteOptions {
     sequential: bool,
     max_in_flight: Option<usize>,
     reject_before_upgrade: Option<bool>,
+    subprotocols: Option<Vec<String>>,
     user_from: Option<AuthFn>,
 }
 
@@ -266,6 +279,12 @@ impl RouteOptions {
         self
     }
 
+    /// The WebSocket subprotocols this route accepts, instead of the engine's.
+    pub fn subprotocols<S: Into<String>>(mut self, protocols: impl IntoIterator<Item = S>) -> Self {
+        self.subprotocols = Some(protocols.into_iter().map(Into::into).collect());
+        self
+    }
+
     /// Authenticates the route from a value framework middleware stored in the
     /// request's extensions, for consumers without their own authentication: a
     /// missing value fails with 401.
@@ -299,6 +318,7 @@ pub struct Route {
     pub(crate) sequential: bool,
     pub(crate) max_in_flight: usize,
     pub(crate) reject_before_upgrade: bool,
+    subprotocols: Vec<String>,
     user_from: Option<AuthFn>,
 }
 
@@ -336,6 +356,16 @@ impl Route {
     /// Whether adapters must call [`Engine::preflight`] before upgrading.
     pub fn rejects_before_upgrade(&self) -> bool {
         self.reject_before_upgrade
+    }
+
+    /// The subprotocol to echo in the handshake: the first one the client offered that
+    /// the route accepts. Adapters call it before upgrading.
+    pub fn select_subprotocol(&self, request: &Request) -> Option<String> {
+        request.subprotocols().into_iter().find(|offered| {
+            self.subprotocols
+                .iter()
+                .any(|accepted| accepted.eq_ignore_ascii_case(offered))
+        })
     }
 
     pub(crate) fn authenticator(&self) -> Option<&AuthFn> {
@@ -460,6 +490,9 @@ impl Engine {
             reject_before_upgrade: options
                 .reject_before_upgrade
                 .unwrap_or(config.reject_before_upgrade),
+            subprotocols: options
+                .subprotocols
+                .unwrap_or_else(|| config.subprotocols.clone()),
             user_from: options.user_from,
         });
         let mut routes = self.0.routes.write().expect("routes lock");

@@ -1,6 +1,8 @@
 //! Mounts chanx consumers on a [poem] route. Routes live in poem's router, so
 //! its middleware, nesting and error handling apply to the handshake as to any
 //! HTTP request.
+//! The first subprotocol a client offers that the route accepts is echoed in the
+//! handshake response.
 //!
 //! ```no_run
 //! use chanx::asyncapi::{AsyncApi, Info};
@@ -30,7 +32,8 @@ use chanx::asyncapi::AsyncApi;
 use chanx::protocol::colon_path;
 use chanx::{Engine, Incoming, Params, Query, Request, Route, Transport, TransportError};
 use futures_util::{SinkExt, StreamExt};
-use poem::http::StatusCode;
+use poem::http::header::SEC_WEBSOCKET_PROTOCOL;
+use poem::http::{HeaderValue, StatusCode};
 use poem::web::Html;
 use poem::web::websocket::{Message, WebSocket, WebSocketConfig, WebSocketStream};
 use poem::{FromRequest, IntoResponse, Response, endpoint, get};
@@ -81,10 +84,17 @@ async fn upgrade(engine: Engine, route: Arc<Route>, http: poem::Request) -> poem
     let config = WebSocketConfig::default()
         .max_message_size(max)
         .max_frame_size(max);
+    let protocol = route.select_subprotocol(&request);
     let upgraded = ws.config(config).on_upgrade(move |socket| async move {
         engine.serve(&route, PoemTransport(socket), request).await;
     });
-    Ok(upgraded.into_response())
+    let mut response = upgraded.into_response();
+    // Not `WebSocket::protocols`: poem reads only the first Sec-WebSocket-Protocol
+    // header line, chanx all of them.
+    if let Some(protocol) = protocol.and_then(|protocol| HeaderValue::from_str(&protocol).ok()) {
+        response.headers_mut().insert(SEC_WEBSOCKET_PROTOCOL, protocol);
+    }
+    Ok(response)
 }
 
 /// Adds the AsyncAPI page to app at path, the JSON document at `{path}.json`

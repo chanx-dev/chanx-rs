@@ -144,6 +144,8 @@ socket with code 1001 and waits for their handlers and cleanup.
 - The engine's `max_frame_size` is also given to warp as the maximum message and frame
   size.
 - For a `ws` filter of your own, `chanx_warp::WarpTransport` wraps a warp `WebSocket`.
+- The first subprotocol the client offers that the route accepts is echoed in the
+  handshake response. See [Authentication](../guide/authentication.md#read-a-token).
 
 See also: [Authentication](../guide/authentication.md),
 [AsyncAPI](../guide/asyncapi.md), [Concurrency](../guide/concurrency.md#shut-down).

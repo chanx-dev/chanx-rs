@@ -1,6 +1,8 @@
 //! Mounts chanx consumers on a [salvo] router. Routes live in salvo's router,
 //! so its hoops, filters and nesting apply to the handshake as to any HTTP
 //! request.
+//! The first subprotocol a client offers that the route accepts is echoed in the
+//! handshake response.
 //!
 //! ```no_run
 //! use chanx::asyncapi::{AsyncApi, Info};
@@ -120,6 +122,11 @@ impl Handler for Upgrade {
         }
         let max = engine.config().max_frame_size.unwrap_or(usize::MAX);
         let upgrade = WebSocketUpgrade::new().max_message_size(max).max_frame_size(max);
+        // salvo echoes the first offered protocol found in this list: the selected one.
+        let upgrade = match route.select_subprotocol(&request) {
+            Some(protocol) => upgrade.protocols(&[&protocol]),
+            None => upgrade,
+        };
         let upgraded = upgrade
             .upgrade(http, res, move |socket| async move {
                 engine.serve(&route, SalvoTransport(socket), request).await;

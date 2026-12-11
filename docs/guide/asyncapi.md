@@ -269,6 +269,7 @@ handler `name = "..."`, or a message `name = "..."`, to choose the name yourself
 | `description(text)` | the description | none |
 | `server(Server)` | adds a server. Call it once per server | one server `development`: `localhost:8000` over `ws` |
 | `camelize(bool)` | camelCase for channel, operation and message names and schema properties | `false` |
+| `security_scheme(name, json)` | adds a Security Scheme Object the credentials cannot express, such as an OAuth flow. A declared scheme replaces a derived one of the same name | none |
 
 `Server::new(name, host, protocol)` takes the key under `servers`, the host with an
 optional port, and `ws` or `wss`. `.description(text)` describes it. The servers of the
@@ -284,9 +285,9 @@ example:
 }
 ```
 
-Set `Info::camelize(true)` when the engine camelizes its frames
-(`Engine::builder().camelize(true)`), so the document describes the keys clients see.
-The two settings are separate.
+An engine that camelizes its frames (`Engine::builder().camelize(true)`) documents
+camelCase keys without being told. Set `Info::camelize(true)` when only some routes
+camelize and the document should follow them.
 
 ## Generate clients
 

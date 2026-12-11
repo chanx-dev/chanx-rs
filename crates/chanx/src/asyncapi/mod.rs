@@ -38,7 +38,7 @@ impl Server {
 }
 
 /// The document's `info` and servers.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Info {
     pub title: String,
     pub version: String,
@@ -48,6 +48,9 @@ pub struct Info {
     /// Camelizes channel, operation and message names and schema properties,
     /// for an engine that camelizes its frames.
     pub camelize: bool,
+    /// AsyncAPI Security Scheme Objects by name, added to the ones derived from the
+    /// consumers' credentials. A declared scheme wins over a derived one of the same name.
+    pub security_schemes: Vec<(String, serde_json::Value)>,
 }
 
 impl Default for Info {
@@ -58,6 +61,7 @@ impl Default for Info {
             description: None,
             servers: Vec::new(),
             camelize: false,
+            security_schemes: Vec::new(),
         }
     }
 }
@@ -83,6 +87,12 @@ impl Info {
 
     pub fn camelize(mut self, on: bool) -> Self {
         self.camelize = on;
+        self
+    }
+
+    /// Declares a security scheme, such as an OAuth flow the credentials cannot express.
+    pub fn security_scheme(mut self, name: impl Into<String>, scheme: serde_json::Value) -> Self {
+        self.security_schemes.push((name.into(), scheme));
         self
     }
 }

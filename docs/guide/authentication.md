@@ -147,9 +147,15 @@ A panic in the hook is reported to the client as status 500 with the text
 | `auth::token(request)` | the three above, in that order, with the names shown |
 | `auth::require_token(request)` | the same, or a 401 `AuthError` |
 
-The adapters do not select a subprotocol in the handshake response. A client that
-requires the server to echo one of the subprotocols it offered, as browsers do, cannot
-use the subprotocol form.
+A browser closes a socket it offered subprotocols for unless the server echoes one of
+them. To use the subprotocol form, accept the marker with
+`Engine::builder().subprotocols(["bearer"])`, or for one route with
+`RouteOptions::new().subprotocols(["bearer"])`. Every adapter then answers the handshake
+with `Sec-WebSocket-Protocol: bearer`, the first subprotocol the client offered that the
+route accepts, and `auth::subprotocol_token(request, "bearer")` or `auth::token(request)`
+reads the token of a browser that connected with `new WebSocket(url, ["bearer", token])`.
+Without the setting no subprotocol is echoed, and only clients that do not require one
+can use this form.
 
 For anything else, read the request yourself:
 

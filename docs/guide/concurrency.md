@@ -87,8 +87,9 @@ socket, so a client that sends faster than the server works is slowed down by TC
 instead of filling memory. With `max_in_flight(1)` on `/ws/jobs/one`, the frames above
 are answered `120`, then `10`.
 
-The cap does not count frames of an ordered topic, and a sequential route does not use
-it.
+The cap counts every frame the connection has accepted and not finished, the ones queued
+behind an ordered topic included. A sequential route works one frame at a time, so
+without a cap of its own it reads the next frame only once the previous one is done.
 
 ## Keep one topic's frames in order
 

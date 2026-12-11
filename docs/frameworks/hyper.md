@@ -145,6 +145,8 @@ closes with code 1001), and waits for the HTTP requests still open. You do not c
   frame size.
 - `chanx_hyper::HyperTransport` wraps a tokio-tungstenite `WebSocketStream` over any
   stream, for an accept loop that does its own upgrade.
+- The first subprotocol the client offers that the route accepts is echoed in the
+  handshake response. See [Authentication](../guide/authentication.md#read-a-token).
 
 See also: [Authentication](../guide/authentication.md),
 [AsyncAPI](../guide/asyncapi.md), [Concurrency](../guide/concurrency.md#shut-down).

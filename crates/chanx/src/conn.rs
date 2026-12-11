@@ -662,7 +662,12 @@ pub(crate) async fn serve(
 
 async fn read_loop(conn: &Conn, io: &mut Io, inflight: &mut JoinSet<()>, route: &Arc<Route>) {
     let max_frame = conn.engine().config().max_frame_size;
-    let semaphore = (route.max_in_flight > 0).then(|| Arc::new(Semaphore::new(route.max_in_flight)));
+    // A sequential route holds one frame at a time, so its queue cannot grow either.
+    let limit = match route.max_in_flight {
+        0 if route.sequential => 1,
+        n => n,
+    };
+    let semaphore = (limit > 0).then(|| Arc::new(Semaphore::new(limit)));
     let ordered = InOrder::default();
     // A sequential route runs its frames on one worker, in order.
     let sequential = route.sequential.then(|| {
@@ -674,8 +679,25 @@ async fn read_loop(conn: &Conn, io: &mut Io, inflight: &mut JoinSet<()>, route: 
         });
         jobs
     });
-    // A frame waiting for an in-flight slot; nothing is read until it has one.
-    let mut pending: Option<Job> = None;
+    // A frame waiting for an in-flight slot; nothing is read until it has one. The slot
+    // is held while the frame is queued too, so no lane grows past the limit.
+    let mut pending: Option<(Job, Option<String>)> = None;
+
+    // One task per frame, unless its route or topic keeps order: a slow handler never
+    // blocks the socket.
+    let dispatch = |inflight: &mut JoinSet<()>, job: Job, order: Option<String>| match (&sequential, order) {
+        (Some(jobs), _) => {
+            let _ = jobs.send(job);
+        }
+        (None, Some(topic)) => {
+            if ordered.add(&topic, job) {
+                inflight.spawn(ordered.clone().drain(topic));
+            }
+        }
+        (None, None) => {
+            inflight.spawn(job);
+        }
+    };
 
     loop {
         tokio::select! {
@@ -688,11 +710,12 @@ async fn read_loop(conn: &Conn, io: &mut Io, inflight: &mut JoinSet<()>, route: 
             }
             Some(_) = inflight.join_next(), if !inflight.is_empty() => {}
             permit = acquire(&semaphore), if pending.is_some() => {
-                if let Some(job) = pending.take() {
-                    inflight.spawn(async move {
+                if let Some((job, order)) = pending.take() {
+                    let held: Job = Box::pin(async move {
                         job.await;
                         drop(permit);
                     });
+                    dispatch(inflight, held, order);
                 }
             }
             frame = io.transport.recv(), if pending.is_none() => {
@@ -709,20 +732,10 @@ async fn read_loop(conn: &Conn, io: &mut Io, inflight: &mut JoinSet<()>, route: 
                     continue;
                 }
                 let (job, order) = conn.prepare(frame);
-                // One task per frame: a slow handler never blocks the socket.
-                match (&sequential, order) {
-                    (Some(jobs), _) => {
-                        let _ = jobs.send(job);
-                    }
-                    (None, Some(topic)) => {
-                        if ordered.add(&topic, job) {
-                            inflight.spawn(ordered.clone().drain(topic));
-                        }
-                    }
-                    (None, None) if semaphore.is_some() => pending = Some(job),
-                    (None, None) => {
-                        inflight.spawn(job);
-                    }
+                if semaphore.is_some() {
+                    pending = Some((job, order));
+                } else {
+                    dispatch(inflight, job, order);
                 }
             }
         }
