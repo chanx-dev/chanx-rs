@@ -430,7 +430,7 @@ pub(super) fn generate(engine: &Engine, info: &Info) -> Value {
         "operations": operations,
         "components": components,
     });
-    if info.camelize {
+    if info.camelize || engine.config().camelize {
         camelize_document(&mut document);
     }
     document

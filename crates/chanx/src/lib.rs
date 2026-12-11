@@ -19,7 +19,7 @@
 //! ```
 //!
 //! Mount the engine with an adapter crate (`chanx-axum`, `chanx-actix`,
-//! `chanx-tungstenite`...), and test it in process with [`testing`].
+//! `chanx-hyper`...), and test it in process with [`testing`].
 
 extern crate self as chanx;
 

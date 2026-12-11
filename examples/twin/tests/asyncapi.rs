@@ -38,17 +38,16 @@ fn remove(document: &mut Value, pointer: &str, key: &str) {
 /// to declare them, since a strict `TestClient` fails on an undeclared action.
 /// They are taken out of the Rust document before comparing:
 ///
-/// 1. `handle_chat` broadcasts `ChatNotification` (`replies(ChatNotification)`):
-///    the operation's reply, the message, its two schemas, and the
-///    correlationId the reply gives `chat_message`.
+/// 1. `handle_chat` broadcasts `ChatNotification` (`replies(ChatNotification)`
+///    on a handler returning nothing): the `chat_emits` operation, the message
+///    and its two schemas.
 /// 2. `RoomTopic` sends `RosterMessage` on subscribe (`emits(RosterMessage)`):
 ///    the `*_emits` operation of both topic channels, the message and its
 ///    two schemas.
 fn normalize_rust(document: &mut Value) {
-    remove(document, "/operations/handle_chat", "reply");
+    remove(document, "/operations", "chat_emits");
     remove(document, "/channels/chat/messages", "chat_notification");
     remove(document, "/components/messages", "chat_notification");
-    remove(document, "/components/messages/chat_message", "correlationId");
     remove(document, "/components/schemas", "ChatNotification");
     remove(document, "/components/schemas", "ChatNotificationPayload");
 

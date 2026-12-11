@@ -236,7 +236,10 @@ async fn closures_hooks_and_connection_state() {
         .on_disconnect(move |ctx: Context| {
             let seen = seen.clone();
             async move {
-                assert_eq!(ctx.conn().groups(), ["user.ann"]);
+                // Still in its groups; a refused connection never joined any.
+                if ctx.conn().user::<String>().is_some() {
+                    assert_eq!(ctx.conn().groups(), ["user.ann"]);
+                }
                 seen.fetch_add(1, Ordering::SeqCst);
             }
         })
@@ -286,11 +289,15 @@ async fn closures_hooks_and_connection_state() {
     let mut refused = TestClient::connect(&engine, "/ws").await;
     assert_eq!(refused.receive().await.payload()["status_text"], "No name");
     assert_eq!(refused.wait_closed().await, 4403);
-    assert_eq!(
-        disconnected.load(Ordering::SeqCst),
-        1,
-        "on_disconnect is for connected sockets"
-    );
+    // As in Python and Go, the hook also runs for a connection that was refused.
+    drop(refused);
+    for _ in 0..50 {
+        if engine.connection_count() == 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(disconnected.load(Ordering::SeqCst), 2);
 }
 
 #[tokio::test]

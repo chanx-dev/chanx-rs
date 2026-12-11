@@ -582,6 +582,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "chanx-docs-check"
+version = "0.1.0"
+dependencies = [
+ "actix-web",
+ "axum",
+ "chanx",
+ "chanx-actix",
+ "chanx-axum",
+ "chanx-client",
+ "chanx-codegen",
+ "chanx-hyper",
+ "chanx-layers",
+ "chanx-poem",
+ "chanx-rocket",
+ "chanx-salvo",
+ "chanx-warp",
+ "poem",
+ "rocket",
+ "salvo",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing-subscriber",
+ "warp",
+]
+
+[[package]]
 name = "chanx-example-layerpeer"
 version = "0.1.0"
 dependencies = [

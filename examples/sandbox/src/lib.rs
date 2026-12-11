@@ -129,10 +129,10 @@ pub struct ScoreMessage {
     pub payload: ScorePayload,
 }
 
-/// Live scores, one topic per match: subscribe to `match:{match_id}`.
 #[derive(Default)]
 pub struct MatchTopic;
 
+/// Live scores, one topic per match: subscribe to `match:{match_id}`.
 #[chanx::topic(pattern = "match:{match_id}", passthrough(ScoreMessage))]
 impl MatchTopic {
     #[authorize]

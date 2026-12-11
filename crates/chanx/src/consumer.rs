@@ -78,6 +78,8 @@ pub(crate) struct Handler {
     pub outputs: Vec<MessageInfo>,
     pub event: bool,
     pub passthrough: bool,
+    /// Whether the handler's return value can be a reply.
+    pub replies: bool,
     pub validator: Option<Validator>,
     pub decode: DecodeFn,
     pub call: CallFn,
@@ -154,6 +156,7 @@ impl Core {
             outputs,
             event,
             passthrough: false,
+            replies: R::REPLIES,
             decode: decode_message::<M>,
             call,
         });
@@ -177,6 +180,7 @@ impl Core {
             input,
             event: true,
             passthrough: true,
+            replies: true,
             decode: decode_message::<M>,
             call,
         });

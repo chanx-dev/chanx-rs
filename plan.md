@@ -22,7 +22,7 @@ Python by `chanx-interop`). Where this plan is silent, do what Go does.
 | Error format | RFC 9457 problem details by default, `ErrorFormat::Pydantic` opt-in | Same as the other three. |
 | Globals | None. Layers, engine and publisher are values | As Go. Tests run in parallel. |
 | Concurrency | One task per frame, layer messages one at a time in order, one writer with a bounded outbox | As Go §5. |
-| Frameworks | Framework-agnostic `Engine` + adapters: tungstenite (standalone), axum, actix-web, warp, poem, salvo, rocket | An adapter upgrades, builds a `Request`, hands a `Transport` to `Engine::serve`. |
+| Frameworks | Framework-agnostic `Engine` + adapters: hyper (standalone), axum, actix-web, warp, poem, salvo, rocket | An adapter upgrades, builds a `Request`, hands a `Transport` to `Engine::serve`. |
 | JSON | `serde_json` with `preserve_order` | Field order as declared, ints and floats stay distinct (`4` vs `2.0`). |
 
 ## 2. Layout
@@ -36,8 +36,10 @@ chanx-rs/
     chanx-macros/     derive(Message), #[consumer], #[topic]
     chanx/            messages, consumers, topics, engine, connection runtime, dispatch,
                       publisher, auth, schema validation, asyncapi, stream, testing
-    chanx-tungstenite/ chanx-axum/ chanx-actix/ chanx-warp/ chanx-poem/ chanx-salvo/ chanx-rocket/
+    chanx-hyper/ chanx-axum/ chanx-actix/ chanx-warp/ chanx-poem/ chanx-salvo/ chanx-rocket/
+    chanx-adapter-tests/  the suite every adapter passes over a real socket (not published)
     chanx-client/     typed client on tokio-tungstenite
+    chanx-codegen/    typed Rust clients generated from an AsyncAPI document
   examples/           sandbox (one binary per framework), twin and layerpeer for interop
   interop/            how to run chanx-interop against the Rust binaries
   testdata/           golden vectors copied from chanx-go (recorded from Python)
@@ -173,11 +175,28 @@ dynamic consumers and tests use them directly.
    (`docker compose up -d`, project `chanx-rs`).
 4. `chanx-interop`: `examples/twin` and `examples/layerpeer` take the same flags as the Go
    binaries, so `diff.py`, `cross.py` and `layers.py` run unchanged against Rust.
-5. A shared adapter suite (`chanx::testing::adapter`) run by every framework crate over TCP.
+5. A shared adapter suite (`chanx-adapter-tests`) run by every framework crate over TCP.
 
-## 7. Phases
+## 7. Status
 
-1. `chanx-protocol`, `chanx-layers` (in-memory, serializers, Redis).
-2. `chanx` core + macros + testing; twin green against Go and Python.
-3. AsyncAPI, adapters, client.
-4. Sandbox example, docs, CI.
+All four phases are done as of 2026-12-11.
+
+| Check | Result |
+| --- | --- |
+| Golden vectors from Python (group names, patterns, pyhumps, shard ring, msgpack, JSON, Fernet) | all pass |
+| Differential test against Python chanx 2.15.1 (`interop/twin/diff.py`) | 66 of 67 steps identical, 1 known difference (strict payloads) |
+| Redis layer matrix against fast-channels and channels_redis (`interop/layers.py`) | 36 of 36 |
+| Python and Rust servers on one Redis, then two Rust servers (`interop/twin/cross.py`) | 10 of 10, both |
+| AsyncAPI document of the twin against Python's | equal after 3 justified normalisations; `@chanx-js/codegen` output byte-identical |
+| Adapter suite | axum, actix-web, warp, poem, salvo, Rocket, hyper |
+
+## 8. Not done
+
+- The Redis queue layer (`RedisChannelLayer`), Redis Sentinel and sharded pub/sub, `rediss://`.
+- A per-adapter option to select a WebSocket subprotocol, which a browser needs before
+  `auth::subprotocol_token` is usable from it.
+- Extra security schemes on `asyncapi::Info`; the default value of a
+  `#[message(default)]` payload in the document.
+- Reconnect and request timeouts in `chanx-client`; a `crate = "..."` option on
+  `derive(Message)` so a client-only crate need not depend on `chanx`.
+- A docs site generator, a benchmark entry, release automation and crates.io publishing.

@@ -109,10 +109,11 @@ pub struct ConnectBuilder {
 }
 
 impl ConnectBuilder {
+    /// Adds a handshake header, panicking on a name or value HTTP does not allow.
     pub fn header(mut self, name: &str, value: &str) -> Self {
-        if let (Ok(name), Ok(value)) = (name.parse::<HeaderName>(), value.parse::<HeaderValue>()) {
-            self.request.headers.append(name, value);
-        }
+        let name: HeaderName = name.parse().expect("test client: a valid header name");
+        let value: HeaderValue = value.parse().expect("test client: a valid header value");
+        self.request.headers.append(name, value);
         self
     }
 

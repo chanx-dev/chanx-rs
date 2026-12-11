@@ -84,11 +84,23 @@ fn consumer_info(def: &ConsumerDef, consumer: bool) -> ConsumerInfo {
         } else {
             (handler.method.clone(), handler.op.description.clone())
         };
+        // What a handler without a return value lists is broadcast or pushed:
+        // documented as sent, so a generated client does not await a reply.
+        let outputs = if handler.event || handler.replies {
+            handler.outputs.clone()
+        } else {
+            for sent in &handler.outputs {
+                if !info.emits.iter().any(|e| e.action == sent.action) {
+                    info.emits.push(sent.clone());
+                }
+            }
+            Vec::new()
+        };
         let entry = HandlerInfo {
             operation,
             action: handler.input.action.to_string(),
             input: handler.input.clone(),
-            outputs: handler.outputs.clone(),
+            outputs,
             summary: handler.op.summary.clone(),
             description,
             tags: handler.op.tags.clone(),

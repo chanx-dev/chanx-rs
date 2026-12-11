@@ -16,7 +16,6 @@ chanx-protocol = { path = "crates/chanx-protocol", version = "0.1.0" }
 chanx-layers = { path = "crates/chanx-layers", version = "0.1.0" }
 chanx-macros = { path = "crates/chanx-macros", version = "0.1.0" }
 chanx = { path = "crates/chanx", version = "0.1.0" }
-chanx-tungstenite = { path = "crates/chanx-tungstenite", version = "0.1.0" }
 chanx-axum = { path = "crates/chanx-axum", version = "0.1.0" }
 chanx-client = { path = "crates/chanx-client", version = "0.1.0" }
 

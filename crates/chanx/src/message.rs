@@ -186,12 +186,18 @@ impl IntoOutgoing for Outgoing {
 /// What a handler may return: nothing, a message, or maybe a message. The type
 /// documents the operation's reply, as Python reads the return annotation.
 pub trait Reply: Send {
+    /// False for `()`: the handler answers nothing itself, so what it lists in
+    /// `replies(...)` is broadcast or pushed, and documented as sent, not as a reply.
+    const REPLIES: bool = true;
+
     /// The messages this return type can produce, for AsyncAPI.
     fn outputs() -> Vec<MessageInfo>;
     fn into_reply(self) -> Result<Option<Outgoing>, Error>;
 }
 
 impl Reply for () {
+    const REPLIES: bool = false;
+
     fn outputs() -> Vec<MessageInfo> {
         Vec::new()
     }
