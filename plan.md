@@ -197,6 +197,5 @@ All four phases are done as of 2026-12-11.
 - A heartbeat and a dial timeout in `chanx-client`.
 - `chanx-client` still depends on `chanx` for the `Message` trait; `derive(Message)` takes
   `crate = "..."`, but the client does not re-export the derive yet.
-- A chanx-rs wordmark, favicon and social card for the docs site.
 - The first crates.io publish, the Pages setup for `rs.chanx.dev` and making the repo
   public: see RELEASING.md.

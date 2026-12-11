@@ -93,13 +93,34 @@ export default defineConfig({
   cleanUrls: true,
   // Pages link to the server the reader runs, at localhost.
   ignoreDeadLinks: 'localhostLinks',
-  head: [['meta', { name: 'theme-color', content: '#1e3a8a' }]],
+  head: [
+    ['meta', { name: 'theme-color', content: '#1e3a8a' }],
+    [
+      'meta',
+      {
+        property: 'og:image',
+        content: 'https://rs.chanx.dev/brand/social-card.png',
+      },
+    ],
+    ['meta', { property: 'og:image:alt', content: 'chanx-rs: structured WebSockets for Rust' }],
+    ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+    ['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }],
+    ['link', { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32.png' }],
+    ['link', { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' }],
+  ],
   markdown: {
     config: (md) => {
       md.use(rustdocFences);
     },
   },
   themeConfig: {
+    // The wordmark already spells the name, so the text title is hidden.
+    logo: {
+      light: '/brand/chanx-rs-wordmark.svg',
+      dark: '/brand/chanx-rs-wordmark-dark.svg',
+      alt: 'chanx-rs',
+    },
+    siteTitle: false,
     nav: [
       {
         text: 'Guide',

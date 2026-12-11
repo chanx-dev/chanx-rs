@@ -142,8 +142,3 @@ docs-only fix. `docs/public/CNAME` holds the domain.
 
 To work on the site: `make docs-dev` serves it, `make docs` builds it as CI does. Dead
 links fail the build.
-
-### Still missing
-
-- A chanx-rs wordmark, favicon and social card. The site shows the name as text until
-  they exist; they go in `docs/public/` and `docs/.vitepress/config.mts`, as in chanx-go.

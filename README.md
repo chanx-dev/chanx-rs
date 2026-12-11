@@ -1,4 +1,9 @@
-# chanx-rs
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/chanx-dev/chanx-rs/main/docs/public/brand/chanx-rs-wordmark-dark.svg">
+    <img alt="chanx-rs" src="https://raw.githubusercontent.com/chanx-dev/chanx-rs/main/docs/public/brand/chanx-rs-wordmark.svg" height="56">
+  </picture>
+</h1>
 
 [![CI](https://github.com/chanx-dev/chanx-rs/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/chanx-dev/chanx-rs/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)

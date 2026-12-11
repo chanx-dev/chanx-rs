@@ -2,7 +2,6 @@
 layout: home
 
 hero:
-  name: chanx-rs
   text: Structured WebSockets for Rust.
   tagline: Write a struct per message and a method per handler. chanx-rs routes each frame to the right one, validates it first, broadcasts across processes and documents it all as AsyncAPI, on the same protocol as Python chanx.
   actions:

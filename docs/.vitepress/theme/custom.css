@@ -1,13 +1,9 @@
-/* Blue, matching the chanx, chanx-js and chanx-go docs. Each project keeps one colour of
-   its own for the dots of its logo: Rust's orange here. Until chanx-rs has a wordmark,
-   that colour marks the name in the home hero. */
+/* Blue, matching the chanx, chanx-js and chanx-go docs; rust orange is kept for the logo's dots. */
 :root {
   --vp-c-brand-1: #1e40af;
   --vp-c-brand-2: #1d4ed8;
   --vp-c-brand-3: #2563eb;
   --vp-c-brand-soft: rgba(37, 99, 235, 0.14);
-  --chanx-rs-dot: #b7410e;
-  --vp-home-hero-name-color: var(--chanx-rs-dot);
 }
 
 .dark {
@@ -15,7 +11,6 @@
   --vp-c-brand-2: #7aa2ff;
   --vp-c-brand-3: #2563eb;
   --vp-c-brand-soft: rgba(147, 180, 255, 0.16);
-  --chanx-rs-dot: #f08a4b;
 }
 
 /* The hero has no image, so give the title the width it would have had. */
@@ -29,4 +24,9 @@
 /* Code in a table is a name or a call, read as one word: never break it. */
 .vp-doc td code {
   white-space: nowrap;
+}
+
+/* The wordmark is wide; give it more height than the default logo slot. */
+.VPNavBarTitle .logo {
+  height: 28px;
 }
