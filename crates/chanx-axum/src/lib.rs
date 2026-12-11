@@ -85,6 +85,10 @@ async fn upgrade(
         Some(max) => ws.max_message_size(max).max_frame_size(max),
         None => ws.max_message_size(usize::MAX).max_frame_size(usize::MAX),
     };
+    let ws = match engine.config().read_buffer_size {
+        Some(size) => ws.read_buffer_size(size),
+        None => ws,
+    };
     let ws = match route.select_subprotocol(&request) {
         Some(protocol) => ws.protocols([protocol]),
         None => ws,

@@ -84,6 +84,10 @@ async fn upgrade(engine: Engine, route: Arc<Route>, http: poem::Request) -> poem
     let config = WebSocketConfig::default()
         .max_message_size(max)
         .max_frame_size(max);
+    let config = match engine.config().read_buffer_size {
+        Some(size) => config.read_buffer_size(size),
+        None => config,
+    };
     let protocol = route.select_subprotocol(&request);
     let upgraded = ws.config(config).on_upgrade(move |socket| async move {
         engine.serve(&route, PoemTransport(socket), request).await;

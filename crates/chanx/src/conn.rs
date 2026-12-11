@@ -301,9 +301,15 @@ impl Conn {
         if self.is_closed() {
             return Err(Error::Closed);
         }
+        // The outbox has room almost always: only a full one needs a timer.
+        let frame = match self.0.outbox.try_send(OutItem::Frame(frame)) {
+            Ok(()) => return Ok(()),
+            Err(mpsc::error::TrySendError::Closed(_)) => return Err(Error::Closed),
+            Err(mpsc::error::TrySendError::Full(item)) => item,
+        };
         let limit = self.0.engine.config().write_timeout;
         tokio::select! {
-            sent = self.0.outbox.send_timeout(OutItem::Frame(frame), limit) => match sent {
+            sent = self.0.outbox.send_timeout(frame, limit) => match sent {
                 Ok(()) => Ok(()),
                 Err(mpsc::error::SendTimeoutError::Timeout(_)) => {
                     self.too_slow();
@@ -695,7 +701,14 @@ async fn read_loop(conn: &Conn, io: &mut Io, inflight: &mut JoinSet<()>, route: 
             }
         }
         (None, None) => {
-            inflight.spawn(job);
+            // Most handlers finish without waiting: run those here and spawn only the rest.
+            // A wake-up lost to the no-op waker does not matter, as a spawned task is
+            // polled again at once.
+            let mut job = job;
+            let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+            if job.as_mut().poll(&mut cx).is_pending() {
+                inflight.spawn(job);
+            }
         }
     };
 

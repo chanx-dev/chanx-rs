@@ -83,12 +83,6 @@ impl Walk<'_> {
         self.issues.push(Issue::new(kind, self.loc.clone(), msg));
     }
 
-    fn resolve(&self, reference: &str) -> Option<(&Value, String)> {
-        let pointer = reference.strip_prefix('#')?;
-        let name = pointer.rsplit('/').next().unwrap_or_default().to_string();
-        self.root.pointer(pointer).map(|schema| (schema, name))
-    }
-
     /// name is the type the schema was referenced as, and named tells a direct
     /// reference (a Rust enum) from an inline schema.
     fn check(&mut self, schema: &Value, inst: &mut Value, name: Option<&str>, named: bool) {
@@ -99,11 +93,10 @@ impl Walk<'_> {
             _ => return,
         };
         if let Some(reference) = schema.get("$ref").and_then(Value::as_str) {
-            match self.resolve(reference) {
-                Some((target, target_name)) => {
-                    let target = target.clone();
-                    self.check(&target, inst, Some(&target_name), true);
-                }
+            // The root outlives the walk, so the target is borrowed, not cloned.
+            let root = self.root;
+            match resolve(root, reference) {
+                Some((target, target_name)) => self.check(target, inst, Some(target_name), true),
                 None => self.issue(
                     "value_error",
                     format!("Value error, unresolved schema reference {reference}"),
@@ -408,6 +401,13 @@ impl Walk<'_> {
             _ => {}
         }
     }
+}
+
+/// The schema a `#/...` reference points at, and the name it is referenced by.
+fn resolve<'a>(root: &'a Value, reference: &'a str) -> Option<(&'a Value, &'a str)> {
+    let pointer = reference.strip_prefix('#')?;
+    let name = pointer.rsplit('/').next().unwrap_or_default();
+    root.pointer(pointer).map(|schema| (schema, name))
 }
 
 fn type_matches(wanted: &str, inst: &Value) -> bool {

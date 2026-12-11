@@ -134,7 +134,8 @@ fn decode_payload(
             return Err(issues);
         }
     }
-    (handler.decode)(Some(value.clone())).map_err(value_error)
+    // Taken, not cloned: the null left behind still marks where the payload was.
+    (handler.decode)(Some(std::mem::take(value))).map_err(value_error)
 }
 
 /// Calls a handler, turning a panic into an error.
@@ -152,14 +153,14 @@ impl Conn {
     /// ordered topic.
     pub(crate) fn prepare(&self, frame: Incoming) -> (Job, Option<String>) {
         let conn = self.clone();
-        let base = Context::base(self);
         let def = self.route().def.clone();
         let text = match frame {
             Incoming::Text(text) => text,
             Incoming::Binary(_) => {
                 return (
                     Box::pin(async move {
-                        conn.reject_frame(base, "binary frames are not supported").await;
+                        conn.reject_frame(Context::base(&conn), "binary frames are not supported")
+                            .await;
                     }),
                     None,
                 );
@@ -169,7 +170,7 @@ impl Conn {
             Ok(value) => value,
             Err(err) => {
                 return (
-                    Box::pin(async move { conn.reject_frame(base, &err.to_string()).await }),
+                    Box::pin(async move { conn.reject_frame(Context::base(&conn), &err.to_string()).await }),
                     None,
                 );
             }
@@ -182,7 +183,8 @@ impl Conn {
             );
             return (
                 Box::pin(async move {
-                    conn.validation_error(base, &def, vec![issue], parsed).await;
+                    conn.validation_error(Context::base(&conn), &def, vec![issue], parsed)
+                        .await;
                 }),
                 None,
             );
@@ -218,7 +220,7 @@ impl Conn {
         if !issues.is_empty() {
             return (
                 Box::pin(async move {
-                    conn.validation_error(base, &def, issues, Value::Object(object))
+                    conn.validation_error(Context::base(&conn), &def, issues, Value::Object(object))
                         .await;
                 }),
                 None,
@@ -370,7 +372,11 @@ impl Conn {
             }
             Ok((handler, message)) => {
                 let action = handler.input.action;
-                let ctx = ctx.with(|env| env.action = action.to_string());
+                let ctx = if ctx.action() == action {
+                    ctx.clone()
+                } else {
+                    ctx.with(|env| env.action = action.to_string())
+                };
                 match invoke(&handler, ctx.clone(), message).await {
                     Ok(Some(reply)) => {
                         let _ = ctx.send(reply).await;

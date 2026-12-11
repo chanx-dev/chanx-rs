@@ -139,6 +139,10 @@ impl ChanxService {
         let config = WebSocketConfig::default()
             .max_message_size(max)
             .max_frame_size(max);
+        let config = match self.engine.config().read_buffer_size {
+            Some(size) => config.read_buffer_size(size),
+            None => config,
+        };
         let protocol = route
             .select_subprotocol(&request)
             .and_then(|protocol| HeaderValue::from_str(&protocol).ok());

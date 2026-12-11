@@ -43,6 +43,12 @@ fn mount(engine: &Engine) -> chanx::Result<()> {
 
 ## One task per frame
 
+A handler that finishes without waiting runs where its frame was read, with no task at
+all. One that waits (on a timer, a database, a full outbox) moves to its own task at that
+point, so it never holds up the frames behind it. A handler that computes for a long time
+without awaiting does hold them up, as it holds a runtime thread: give such work to
+`tokio::task::spawn_blocking`.
+
 On `/ws/jobs`, a client sends a slow job and then a quick one. The quick one answers
 first:
 

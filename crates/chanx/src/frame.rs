@@ -1,5 +1,7 @@
 use chanx_protocol::{VERSION, camelize_keys};
-use serde_json::{Map, Value};
+use std::fmt::Write;
+
+use serde_json::Value;
 
 use crate::schema::Issue;
 
@@ -15,27 +17,38 @@ pub(crate) struct Stamp {
 
 /// Writes `{"action", "payload", "version", "topic", "ref", "seq"}` in that order.
 pub(crate) fn encode_frame(action: &str, payload: Value, stamp: &Stamp) -> String {
-    let mut frame = Map::new();
-    frame.insert("action".into(), action.into());
     let payload = if stamp.camel {
         camelize_keys(payload)
     } else {
         payload
     };
-    frame.insert("payload".into(), payload);
+    // Written by hand: one buffer, no intermediate map.
+    let mut frame = String::with_capacity(96);
+    let mut field = |name: &str, value: &dyn std::fmt::Display| {
+        frame.push(if frame.is_empty() { '{' } else { ',' });
+        let _ = write!(frame, "\"{name}\":{value}");
+    };
+    field("action", &json_str(action));
+    field("payload", &payload);
     if stamp.ref_id.is_some() || stamp.topic.is_some() {
-        frame.insert("version".into(), VERSION.into());
+        field("version", &VERSION);
     }
     if let Some(topic) = &stamp.topic {
-        frame.insert("topic".into(), topic.as_str().into());
+        field("topic", &json_str(topic));
     }
     if let Some(ref_id) = &stamp.ref_id {
-        frame.insert("ref".into(), ref_id.as_str().into());
+        field("ref", &json_str(ref_id));
     }
     if let (Some(_), Some(seq)) = (&stamp.topic, stamp.seq) {
-        frame.insert("seq".into(), seq.into());
+        field("seq", &seq);
     }
-    Value::Object(frame).to_string()
+    frame.push('}');
+    frame
+}
+
+/// A string as JSON, escaped.
+fn json_str(text: &str) -> String {
+    serde_json::to_string(text).unwrap_or_default()
 }
 
 /// Writes a layer-forwarded message (a group message) as it came.

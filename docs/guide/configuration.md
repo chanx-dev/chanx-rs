@@ -59,6 +59,7 @@ Each row is a method of `Engine::builder()`.
 | `write_timeout(Duration)` | 10 seconds | how long a send waits on a full outbox, or a write on a stuck socket, before the connection is closed with 1013 |
 | `disconnect_timeout(Duration)` | 5 seconds | how long a closing connection waits for its running handlers, and then for its cleanup hooks |
 | `max_frame_size(Option<usize>)` | `Some(16 * 1024 * 1024)` | caps an incoming frame in bytes. A larger one closes the connection with 1009. `None` removes the limit |
+| `read_buffer_size(Option<usize>)` | `Some(16 * 1024)` | the size of each socket read, on axum, poem and hyper. The WebSocket library's own default is 128 KiB per connection, cleared on every read. `None` keeps that default. A frame larger than the buffer takes several reads |
 | `subprotocols(protocols)` | none | the WebSocket subprotocols the server accepts. The first one a client offers is echoed in the handshake. See [Authentication](authentication.md#read-a-token) |
 | `reject_before_upgrade(bool)` | `false` | authenticates before the upgrade and answers a failure with an HTTP status. See [Authentication](authentication.md#reject-before-the-upgrade) |
 | `on_validation_error(hook)` | none | replaces the answer to an invalid frame, for consumers without their own hook. See [Errors](errors.md#replace-the-default-answers) |

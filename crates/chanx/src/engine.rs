@@ -42,6 +42,10 @@ pub struct Config {
     /// Caps an incoming frame; a larger one closes the connection with 1009.
     /// `None` means no limit.
     pub max_frame_size: Option<usize>,
+    /// The size of each socket read, where the framework lets it be set. WebSocket
+    /// libraries default to 128 KiB, allocated per connection and cleared on every read:
+    /// too much for small JSON frames. `None` keeps the framework's own default.
+    pub read_buffer_size: Option<usize>,
     /// Runs authentication before the upgrade and answers a failure with an
     /// HTTP status instead of an authentication message and close.
     pub reject_before_upgrade: bool,
@@ -67,6 +71,7 @@ impl Default for Config {
             write_timeout: Duration::from_secs(10),
             disconnect_timeout: Duration::from_secs(5),
             max_frame_size: Some(16 << 20),
+            read_buffer_size: Some(16 << 10),
             reject_before_upgrade: false,
             subprotocols: Vec::new(),
             on_validation_error: None,
@@ -115,6 +120,7 @@ impl EngineBuilder {
         write_timeout: Duration,
         disconnect_timeout: Duration,
         max_frame_size: Option<usize>,
+        read_buffer_size: Option<usize>,
         reject_before_upgrade: bool,
     }
 
