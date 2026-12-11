@@ -8,7 +8,7 @@
 #   scripts/release.sh --pending    # the released version not tagged yet
 #   scripts/release.sh --notes TAG  # print the release notes of a tag
 #   scripts/release.sh --package    # build the packages as crates.io would receive them
-#   scripts/release.sh --publish    # publish what crates.io lacks, in dependency order
+#   scripts/release.sh --publish    # publish what crates.io lacks, wave by wave in dependency order
 #
 # fix and perf commits bump the patch, feat the minor. A breaking commit bumps the minor
 # while the major is 0; after that the major is the chanx contract's, shared with the
@@ -30,6 +30,15 @@ CRATES=(
 	chanx-protocol chanx-layers chanx-macros chanx
 	chanx-axum chanx-actix chanx-warp chanx-poem chanx-salvo chanx-rocket chanx-hyper
 	chanx-client chanx-codegen
+)
+
+# The same crates in waves: each wave needs only the waves before it, so its crates are
+# published side by side.
+WAVES=(
+	"chanx-protocol chanx-layers chanx-macros"
+	"chanx"
+	"chanx-axum chanx-actix chanx-warp chanx-poem chanx-salvo chanx-rocket chanx-hyper chanx-client"
+	"chanx-codegen"
 )
 
 die() {
@@ -146,26 +155,43 @@ published() {
 	esac
 }
 
-# One crate at a time: cargo waits until a version is in the index before it returns, so
-# the next crate finds it. A re-run skips what a failed run already published.
-publish() {
-	local version crate log attempt
-	version="$(current_version)"
+# One crate, retried while crates.io limits how fast new crates are created, which only the
+# first release hits. Not verified again: CI built every package from this commit before
+# the release ran. Its output is prefixed with the crate, since a wave runs side by side.
+publish_crate() {
+	local crate="$1" version="$2" log attempt=1
+	if published "$crate" "$version"; then
+		echo "$crate $version is already on crates.io"
+		return 0
+	fi
 	log="$(mktemp)"
+	until cargo publish --no-verify -p "$crate" >"$log" 2>&1; do
+		sed "s/^/[$crate] /" "$log"
+		grep -qiE 'too many|429' "$log" && [ "$attempt" -lt 12 ] || return 1
+		echo "[$crate] rate limited by crates.io, trying again in 10 minutes"
+		sleep 600
+		attempt=$((attempt + 1))
+	done
+	sed "s/^/[$crate] /" "$log"
+}
+
+# Wave by wave: cargo returns once a version is in the index, so when a wave is done the
+# next one finds what it requires. A re-run skips what a failed run already published.
+publish() {
+	local version wave crate pids failed
+	version="$(current_version)"
 	check_crates
-	for crate in "${CRATES[@]}"; do
-		if published "$crate" "$version"; then
-			echo "$crate $version is already on crates.io"
-			continue
-		fi
-		attempt=1
-		until cargo publish -p "$crate" 2>&1 | tee "$log"; do
-			# crates.io limits how fast new crates are created, which the first release hits.
-			grep -qiE 'too many|429' "$log" && [ "$attempt" -lt 12 ] || die "publishing $crate failed"
-			echo "rate limited by crates.io, trying $crate again in 10 minutes"
-			sleep 600
-			attempt=$((attempt + 1))
+	[ "$(echo "${WAVES[*]}" | tr ' ' '\n' | sort)" = "$(printf '%s\n' "${CRATES[@]}" | sort)" ] ||
+		die "WAVES and CRATES in scripts/release.sh list different crates"
+	for wave in "${WAVES[@]}"; do
+		pids=()
+		for crate in $wave; do
+			publish_crate "$crate" "$version" &
+			pids+=("$!")
 		done
+		failed=0
+		for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+		[ "$failed" = 0 ] || die "publishing failed in the wave: $wave"
 	done
 }
 

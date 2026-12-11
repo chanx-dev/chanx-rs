@@ -41,9 +41,14 @@ After the push, `.github/workflows/release.yml` runs when CI has passed on that 
 
 1. `scripts/release.sh --pending` names the version `CHANGELOG.md` opens on when it has
    no tag.
-2. `scripts/release.sh --publish` publishes each crate in dependency order. `cargo
-   publish` returns once the version is in the index, so the next crate finds it. A
-   version crates.io already has is skipped, so a failed run can be run again.
+2. `scripts/release.sh --publish` publishes the crates in four waves, the crates of a
+   wave side by side: the three base crates, then `chanx`, then the adapters and
+   `chanx-client`, then `chanx-codegen`. `cargo publish` returns once a version is in the
+   index, so the next wave finds what it requires. Packages are not built again, since
+   CI built every one from the same commit. A version crates.io already has is skipped,
+   so a failed run can be run again. crates.io limits how fast new crates are created,
+   so a release that adds a crate may wait ten minutes per extra crate; new versions of
+   existing crates are not slowed this way.
 3. The tag `vX.Y.Z` and the GitHub release are created on the commit CI tested, with the
    changelog section as notes.
 4. The docs workflow deploys the site.
@@ -69,8 +74,10 @@ crate is broken, `cargo yank` it and release a patch.
   `chanx-axum` in the clients) are declared with a path and no version: cargo removes
   them from the published manifest. Keep it that way. A dev-dependency with a version
   must be a published crate that is earlier in the order.
-- A new published crate goes in `CRATES` in `scripts/release.sh`, in dependency order.
-  The script fails when a workspace member is neither there nor `publish = false`.
+- A new published crate goes in `CRATES` in `scripts/release.sh`, in dependency order,
+  and in the first wave of `WAVES` that comes after everything it requires. The script
+  fails when a workspace member is neither in `CRATES` nor `publish = false`, or when the
+  two lists differ.
 
 Before the crates exist on crates.io, `cargo package -p chanx` or `cargo publish
 --dry-run -p chanx` alone fails: cargo resolves `chanx-layers` and the others against
