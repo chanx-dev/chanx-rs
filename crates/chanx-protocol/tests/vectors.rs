@@ -106,12 +106,9 @@ fn paths() {
 
 #[test]
 fn problems() {
-    let p = ProblemDetails::validation(vec![ValidationFailure {
-        keyword: "required".into(),
-        pointer: "/payload".into(),
-        detail: "Field required".into(),
-        property: Some("message".into()),
-    }]);
+    let p = ProblemDetails::validation(vec![
+        ValidationFailure::new("required", "/payload", "Field required").property("message"),
+    ]);
     let v = serde_json::to_value(&p).unwrap();
     assert_eq!(v["detail"], "1 validation error");
     assert_eq!(ProblemDetails::parse(&v), Some(p));

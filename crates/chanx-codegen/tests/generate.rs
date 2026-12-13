@@ -90,7 +90,7 @@ fn channels() {
 
 #[test]
 fn without_rustfmt() {
-    let raw = generate(KINDS, &Options { rustfmt: false }).unwrap();
+    let raw = generate(KINDS, &Options::default().rustfmt(false)).unwrap();
     let formatted = files(KINDS);
     let flat = |text: &str| {
         text.split_whitespace()

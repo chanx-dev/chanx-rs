@@ -11,6 +11,7 @@ use crate::engine::Engine;
 
 /// A server entry of the document.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Server {
     /// The key under `servers`, such as "production".
     pub name: String,
@@ -39,6 +40,7 @@ impl Server {
 
 /// The document's `info` and servers.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Info {
     pub title: String,
     pub version: String,

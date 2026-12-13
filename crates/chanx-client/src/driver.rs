@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use chanx::Outgoing;
-use chanx_protocol::{ACTION_ERROR, ACTION_SUBSCRIBE, close};
+use chanx_protocol::{ACTION_ERROR, ACTION_SUBSCRIBE, ACTION_UNSUBSCRIBE, close};
 use futures_util::stream::SplitStream;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::Value;
@@ -52,8 +52,10 @@ pub(crate) struct TopicRoute {
 #[derive(Default)]
 pub(crate) struct Routes {
     pub pending: HashMap<String, Waiter>,
-    /// The refs of the subscribes sent after a reconnect, to their topics.
-    pub resubscribing: HashMap<String, String>,
+    /// The refs of the frames the client sent by itself (a subscribe after a
+    /// reconnect, the unsubscribe of a dropped topic), to their topics. Nobody
+    /// waits for their confirmations.
+    pub unattended: HashMap<String, String>,
     pub topics: HashMap<String, TopicRoute>,
     pub inbox: Option<mpsc::UnboundedSender<Frame>>,
     pub last_ref: u64,
@@ -70,7 +72,7 @@ impl Routes {
 
     fn deliver(&mut self, mut frame: Frame) {
         if let Some(reference) = frame.reference() {
-            if let Some(topic) = self.resubscribing.remove(reference) {
+            if let Some(topic) = self.unattended.remove(reference) {
                 if frame.action() != ACTION_ERROR {
                     return;
                 }
@@ -108,10 +110,24 @@ impl Routes {
     /// Fails what waited on the lost connection.
     fn interrupt(&mut self, lost: &Closed) {
         self.epoch += 1;
-        self.resubscribing.clear();
+        self.unattended.clear();
         for (_, waiter) in self.pending.drain() {
             let _ = waiter.reply.send(Err(lost.clone()));
         }
+    }
+
+    /// Forgets a topic whose last handle is gone. Returns the unsubscribe to
+    /// send when the server still counts the subscription.
+    pub fn release(&mut self, topic: &str) -> Option<String> {
+        let route = self.topics.remove(topic)?;
+        if !route.subscribed {
+            return None;
+        }
+        let reference = self.next_ref();
+        let unsubscribe = Outgoing::new(ACTION_UNSUBSCRIBE, Value::Null);
+        let text = encode(&unsubscribe, Some(topic), Some(&reference));
+        self.unattended.insert(reference, topic.to_string());
+        Some(text)
     }
 
     /// The subscribes that restore the topics on a new connection.
@@ -129,7 +145,7 @@ impl Routes {
             .map(|topic| {
                 let reference = self.next_ref();
                 let text = encode(&subscribe, Some(&topic), Some(&reference));
-                self.resubscribing.insert(reference, topic);
+                self.unattended.insert(reference, topic);
                 text
             })
             .collect()
@@ -165,7 +181,7 @@ impl Drop for End {
         routes.closed = true;
         routes.inbox = None;
         routes.pending.clear();
-        routes.resubscribing.clear();
+        routes.unattended.clear();
         routes.topics.clear();
     }
 }
@@ -230,6 +246,14 @@ impl Driver {
         let (mut sink, stream) = socket.split();
         let reading = read(stream, &self.end.routes);
         tokio::pin!(reading);
+        // A peer that stopped reading can block a write for good. Once a close is
+        // asked for, or every handle is gone, the write gets the grace and no more.
+        let mut closing = self.closing.clone();
+        let overdue = async move {
+            let _ = closing.wait_for(|closing| *closing).await;
+            tokio::time::sleep(CLOSE_GRACE).await;
+        };
+        tokio::pin!(overdue);
         let mut greeting = greeting.into_iter();
         let mut announced = false;
         let close = loop {
@@ -261,20 +285,24 @@ impl Driver {
                 sent = sink.send(WsMessage::Text(text.into())) => if sent.is_err() {
                     break None;
                 },
+                _ = &mut overdue => return (dropped(), true),
             }
         };
         let deliberate = close.is_some();
-        if let Some((code, reason)) = close {
-            let frame = CloseFrame {
-                code: code.into(),
-                reason: reason.into(),
-            };
-            tokio::select! {
-                how = &mut reading => return (how, true),
-                _ = sink.send(WsMessage::Close(Some(frame))) => {}
+        let finish = async {
+            if let Some((code, reason)) = close {
+                let frame = CloseFrame {
+                    code: code.into(),
+                    reason: reason.into(),
+                };
+                tokio::select! {
+                    how = &mut reading => return how,
+                    _ = sink.send(WsMessage::Close(Some(frame))) => {}
+                }
             }
-        }
-        let how = tokio::time::timeout(CLOSE_GRACE, reading)
+            reading.await
+        };
+        let how = tokio::time::timeout(CLOSE_GRACE, finish)
             .await
             .unwrap_or_else(|_| dropped());
         (how, deliberate)

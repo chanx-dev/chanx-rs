@@ -9,6 +9,7 @@ use crate::error::Result;
 use crate::frame::{Decode, Frame};
 
 /// A stream multiplexed over a connection; get one with [`Client::topic`].
+/// Clones share the subscription, which ends when the last one is dropped.
 #[derive(Clone)]
 pub struct Topic {
     client: Client,
@@ -74,5 +75,11 @@ impl Topic {
     /// Returns the topic's next frame that is not a request's reply.
     pub async fn receive(&self) -> Result<Frame> {
         self.client.receive_from(&self.inbox).await
+    }
+}
+
+impl Drop for Topic {
+    fn drop(&mut self) {
+        self.client.release_topic(&self.name, &self.inbox);
     }
 }

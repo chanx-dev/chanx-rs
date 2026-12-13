@@ -189,7 +189,7 @@ impl Transport for SalvoTransport {
         loop {
             let message = match self.0.recv().await {
                 Some(Ok(message)) => message,
-                Some(Err(err)) => return Err(TransportError::Io(err.to_string())),
+                Some(Err(err)) => return Err(TransportError::read(err)),
                 None => {
                     return Err(TransportError::Closed {
                         code: 1006,

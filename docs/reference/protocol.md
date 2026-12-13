@@ -50,7 +50,8 @@ A frame is handled in this order. The first failure answers an `error` frame and
 2. The text must be JSON, and the JSON must be an object.
 3. The envelope is checked. `version` and `seq` must be integers, read leniently: `12`,
    `"12"`, `"1_000"`, `"12.0"`, `2.0` and `true` are accepted, `1.5` and `"x"` are not.
-   `topic` and `ref` must be strings. A `null` counts as absent. All envelope problems
+   `topic` and `ref` must be strings. A `null` counts as absent, except for
+   `version`, where it is an error. All envelope problems
    are reported together. The value of `version` is not compared with anything.
 4. The envelope fields are set aside. With `camelize`, the remaining keys are converted
    to snake_case. Keys that are neither envelope fields nor `action` or `payload` are

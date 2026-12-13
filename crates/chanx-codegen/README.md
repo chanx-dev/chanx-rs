@@ -34,7 +34,7 @@ let document = r##"{
     "schemas": {"PingMessage": {"type": "object", "properties": {"action": {"const": "ping"}}}}
   }
 }"##;
-let options = chanx_codegen::Options { rustfmt: false };
+let options = chanx_codegen::Options::default().rustfmt(false);
 let files = chanx_codegen::generate(document, &options).unwrap();
 assert!(files["messages.rs"].contains("pub struct PingMessage;"));
 assert!(files["channels.rs"].contains("pub struct EchoClient {"));

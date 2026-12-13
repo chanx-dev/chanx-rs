@@ -8,6 +8,12 @@ and deploys the docs.
 | --- | --- |
 | `chanx-protocol`, `chanx-layers`, `chanx-macros`, `chanx`, `chanx-axum`, `chanx-actix`, `chanx-warp`, `chanx-poem`, `chanx-salvo`, `chanx-rocket`, `chanx-hyper`, `chanx-client`, `chanx-codegen` | `chanx-adapter-tests`, `chanx-docs-check`, everything under `examples/` |
 
+The major version is the chanx contract's: 2.x speaks the chanx 2 protocol, as Python
+chanx, chanx-go and chanx-js 2.x do. An adapter also exposes its framework's types, and
+most frameworks are still 0.x (axum 0.8, warp 0.4, Rocket 0.5): an adapter moves to a new
+framework release in a minor version of chanx, named in the changelog. Pin the minor
+(`chanx-axum = "~2.0"`) to stay on a framework version.
+
 ## A release
 
 You need [git-cliff](https://git-cliff.org) (`cargo install git-cliff`) and a signing key

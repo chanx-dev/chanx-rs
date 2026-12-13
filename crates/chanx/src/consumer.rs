@@ -20,6 +20,7 @@ use crate::schema::{Issue, Validator};
 
 /// Documents one handler in AsyncAPI.
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct Operation {
     /// The operation name: the method name by default.
     pub name: Option<String>,

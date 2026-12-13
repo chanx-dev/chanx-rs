@@ -166,11 +166,8 @@ an HTTP endpoint that pushes to sockets.
 use std::sync::Arc;
 use chanx::layers::redis::{RedisPubSubLayer, RedisPubSubOptions};
 
-let layer = RedisPubSubLayer::new(RedisPubSubOptions {
-    hosts: vec!["redis://localhost:6379".into()],
-    ..RedisPubSubOptions::default()
-})
-.await?;
+let options = RedisPubSubOptions::default().hosts(["redis://localhost:6379"]);
+let layer = RedisPubSubLayer::new(options).await?;
 let engine = Engine::builder().layer(Arc::new(layer)).build();
 ```
 

@@ -18,12 +18,11 @@ use chanx::Engine;
 use chanx::layers::InMemoryLayer;
 use chanx::layers::inmemory::{ChannelCapacity, InMemoryOptions};
 
-let layer = InMemoryLayer::with_options(InMemoryOptions {
-    capacity: 500,
-    expiry: Duration::from_secs(30),
-    channel_capacity: vec![ChannelCapacity::new("specific.*", 1000)],
-    ..InMemoryOptions::default()
-});
+let options = InMemoryOptions::default()
+    .capacity(500)
+    .expiry(Duration::from_secs(30))
+    .channel_capacity([ChannelCapacity::new("specific.*", 1000)]);
+let layer = InMemoryLayer::with_options(options);
 let engine = Engine::builder().layer(Arc::new(layer)).build();
 # let _ = engine;
 ```

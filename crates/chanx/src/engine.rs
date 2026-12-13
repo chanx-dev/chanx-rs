@@ -186,7 +186,7 @@ impl EngineBuilder {
 #[derive(Default)]
 struct Registry {
     closing: bool,
-    conns: HashMap<String, Conn>,
+    conns: HashMap<usize, Conn>,
 }
 
 struct EngineInner {
@@ -517,13 +517,13 @@ impl Engine {
 
     /// Finds the route serving url_path exactly, for adapters without a
     /// router. The most specific route wins: fewer parameters first, then the
-    /// longer pattern.
+    /// longer pattern. The parameters are percent-decoded.
     pub fn lookup(&self, url_path: &str) -> Option<(Arc<Route>, Params)> {
         self.routes()
             .into_iter()
             .filter_map(|route| {
                 let params = route.pattern.matches(url_path)?;
-                Some((route, Params::from(params)))
+                Some((route, Params::from(params).percent_decoded()))
             })
             .min_by_key(|(route, _)| (route.pattern.params().len(), usize::MAX - route.path.len()))
     }
@@ -559,13 +559,18 @@ impl Engine {
         if registry.closing {
             return false;
         }
-        registry.conns.insert(conn.id().to_string(), conn.clone());
+        registry.conns.insert(conn.registry_key(), conn.clone());
         self.0.active.send_modify(|n| *n += 1);
         true
     }
 
     pub(crate) fn unregister(&self, conn: &Conn) {
-        self.0.conns.lock().expect("conns lock").conns.remove(conn.id());
+        self.0
+            .conns
+            .lock()
+            .expect("conns lock")
+            .conns
+            .remove(&conn.registry_key());
         self.0.active.send_modify(|n| *n -= 1);
     }
 

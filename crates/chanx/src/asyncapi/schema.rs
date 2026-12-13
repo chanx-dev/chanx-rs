@@ -197,6 +197,10 @@ fn normalize(schema: Value) -> Map<String, Value> {
             *schema = property(name, schema.take(), required.contains(name));
         }
     }
+    // Pydantic writes the items of a list of anything as an empty schema.
+    if map.get("items") == Some(&Value::Bool(true)) {
+        map.insert("items".into(), json!({}));
+    }
     for key in ONE {
         // A boolean here (`additionalProperties: false`) is how Pydantic writes it too.
         if let Some(schema @ Value::Object(_)) = map.get_mut(key) {
@@ -417,6 +421,12 @@ mod tests {
                 "owner": {"anyOf": [{"$ref": "#/components/schemas/User"}, {"type": "null"}], "default": null},
             }})
         );
+    }
+
+    #[test]
+    fn a_list_of_anything_has_an_empty_items_schema() {
+        let schema = json!({"type": "array", "items": true});
+        assert_eq!(sorted(normalize(schema)), json!({"type": "array", "items": {}}));
     }
 
     #[test]

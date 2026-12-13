@@ -45,6 +45,7 @@ impl Format for JsonFormat {
 
 /// Configures a [`MessageSerializer`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct SerializerOptions {
     /// Default JSON.
     pub format: Arc<dyn Format>,
@@ -67,6 +68,35 @@ impl Default for SerializerOptions {
             random_prefix_length: 0,
             expiry: Duration::ZERO,
         }
+    }
+}
+
+impl SerializerOptions {
+    /// Sets [`format`](Self::format).
+    pub fn format(mut self, format: Arc<dyn Format>) -> Self {
+        self.format = format;
+        self
+    }
+
+    /// Sets [`symmetric_encryption_keys`](Self::symmetric_encryption_keys).
+    pub fn symmetric_encryption_keys(
+        mut self,
+        symmetric_encryption_keys: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        self.symmetric_encryption_keys = symmetric_encryption_keys.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Sets [`random_prefix_length`](Self::random_prefix_length).
+    pub fn random_prefix_length(mut self, random_prefix_length: usize) -> Self {
+        self.random_prefix_length = random_prefix_length;
+        self
+    }
+
+    /// Sets [`expiry`](Self::expiry).
+    pub fn expiry(mut self, expiry: Duration) -> Self {
+        self.expiry = expiry;
+        self
     }
 }
 

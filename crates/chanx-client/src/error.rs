@@ -16,7 +16,7 @@ pub enum Error {
     Config(String),
     /// The handshake failed; see [`Error::status`] for a refused upgrade.
     #[error("chanx: cannot connect: {0}")]
-    Connect(#[source] Box<tokio_tungstenite::tungstenite::Error>),
+    Connect(#[source] ConnectError),
     #[error(transparent)]
     Encode(chanx::Error),
     #[error(transparent)]
@@ -34,10 +34,7 @@ impl Error {
     /// The HTTP status of a refused handshake.
     pub fn status(&self) -> Option<u16> {
         match self {
-            Self::Connect(err) => match err.as_ref() {
-                tokio_tungstenite::tungstenite::Error::Http(response) => Some(response.status().as_u16()),
-                _ => None,
-            },
+            Self::Connect(err) => err.status(),
             _ => None,
         }
     }
@@ -59,9 +56,39 @@ impl Error {
     }
 }
 
+/// Why a handshake failed. The WebSocket library's error is its source, kept
+/// out of the type so the library can change.
+#[derive(Debug, thiserror::Error)]
+#[error("{source}")]
+pub struct ConnectError {
+    status: Option<u16>,
+    source: Box<dyn std::error::Error + Send + Sync>,
+}
+
+impl ConnectError {
+    /// The HTTP status of a refused upgrade.
+    pub fn status(&self) -> Option<u16> {
+        self.status
+    }
+}
+
+impl From<tokio_tungstenite::tungstenite::Error> for ConnectError {
+    fn from(error: tokio_tungstenite::tungstenite::Error) -> Self {
+        let status = match &error {
+            tokio_tungstenite::tungstenite::Error::Http(response) => Some(response.status().as_u16()),
+            _ => None,
+        };
+        Self {
+            status,
+            source: Box::new(error),
+        }
+    }
+}
+
 /// A request answered by an `error` frame.
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
 #[error("chanx: request failed: {payload}")]
+#[non_exhaustive]
 pub struct RequestError {
     pub payload: Value,
 }
@@ -90,6 +117,7 @@ pub enum DecodeError {
 
 /// How the connection ended.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[non_exhaustive]
 pub struct Closed {
     /// The close code: 1000 after a normal close, `4000 + status` after a
     /// failed authentication, `None` when the socket dropped without one.

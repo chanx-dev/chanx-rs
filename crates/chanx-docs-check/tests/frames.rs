@@ -768,14 +768,14 @@ mod protocol {
             c.expect("price_update").await;
             play(&mut c, PAGE, r#""ref": "q1""#).await;
 
-            // Lenient envelope integers, and a null that counts as absent.
-            for version in ["12", "\"12\"", "\"1_000\"", "\"12.0\"", "2.0", "true", "null"] {
+            // Lenient envelope integers, and a null topic that counts as absent.
+            for version in ["12", "\"12\"", "\"1_000\"", "\"12.0\"", "2.0", "true"] {
                 c.send_text(&format!(
                     r#"{{"action": "ping", "version": {version}, "topic": null}}"#
                 ));
                 assert_eq!(c.receive().await.action(), "pong", "{version}");
             }
-            for version in ["1.5", "\"x\""] {
+            for version in ["1.5", "\"x\"", "null"] {
                 c.send_text(&format!(r#"{{"action": "ping", "version": {version}}}"#));
                 assert_eq!(c.receive().await.action(), "error", "{version}");
             }
@@ -899,10 +899,10 @@ mod layers {
 
     #[tokio::test]
     async fn the_redis_layer_refuses_what_the_page_says() {
-        let with = |host: &str, format: &str| RedisPubSubOptions {
-            hosts: vec![host.to_string()],
-            serializer_format: format.to_string(),
-            ..RedisPubSubOptions::default()
+        let with = |host: &str, format: &str| {
+            RedisPubSubOptions::default()
+                .hosts([host])
+                .serializer_format(format)
         };
         // Building does not connect: no Redis listens on this port.
         assert!(

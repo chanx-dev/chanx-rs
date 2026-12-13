@@ -67,11 +67,7 @@ impl BroadcastConsumer {
 async fn engine(options: &Options) -> Result<Engine, Box<dyn std::error::Error>> {
     let mut builder = Engine::builder().log_messages(options.log_messages);
     if options.layer == LayerKind::Redis {
-        let layer = RedisPubSubLayer::new(RedisPubSubOptions {
-            hosts: vec![options.redis_url.clone()],
-            ..RedisPubSubOptions::default()
-        })
-        .await?;
+        let layer = RedisPubSubLayer::new(RedisPubSubOptions::default().hosts([&options.redis_url])).await?;
         builder = builder.layer(Arc::new(layer));
     }
     let engine = builder.build();

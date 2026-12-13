@@ -230,7 +230,7 @@ impl Transport for RocketTransport {
                     return Err(TransportError::closed_without_status());
                 }
                 Some(Ok(_)) => {}
-                Some(Err(err)) => return Err(TransportError::Io(err.to_string())),
+                Some(Err(err)) => return Err(TransportError::read(err)),
                 None => {
                     return Err(TransportError::Closed {
                         code: 1006,

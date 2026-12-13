@@ -11,6 +11,7 @@ use crate::engine::Route;
 use crate::message::MessageInfo;
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct RouteInfo {
     pub path: String,
     pub param_names: Vec<String>,
@@ -29,6 +30,7 @@ pub struct RouteInfo {
 }
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ConsumerInfo {
     pub type_name: String,
     /// The type name in snake case, without "Consumer" for a consumer.
@@ -39,6 +41,7 @@ pub struct ConsumerInfo {
 }
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct TopicInfo {
     pub consumer: ConsumerInfo,
     pub pattern: String,
@@ -48,6 +51,7 @@ pub struct TopicInfo {
 }
 
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct HandlerInfo {
     /// The operation name: the method name unless overridden.
     pub operation: String,

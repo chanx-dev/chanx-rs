@@ -256,6 +256,27 @@ async fn topics() {
     };
     let roster = json!({"action": "roster", "payload": {"room": "lobby", "members": 1}, "version": 1, "topic": "room:lobby"});
 
+    // The hub's one handler is still a union discriminated by action.
+    assert_eq!(
+        answer(&mut h, "{}").await,
+        json!({"action": "error", "payload": validation(json!([
+            {"keyword": "required", "pointer": "", "detail": "Unable to extract tag using discriminator 'action'", "property": "action"},
+        ]))})
+    );
+    assert_eq!(
+        answer(&mut h, r#"{"action":"nope","payload":1,"ref":"z"}"#).await,
+        json!({"action": "error", "payload": validation(json!([
+            {"keyword": "enum", "pointer": "/action", "detail": "Input tag 'nope' found using 'action' does not match any of the expected tags: 'ping'"},
+        ])), "version": 1, "ref": "z"})
+    );
+    // A null version is not an absent one.
+    assert_eq!(
+        answer(&mut h, r#"{"action":"ping","version":null,"ref":"vn"}"#).await,
+        json!({"action": "error", "payload": validation(json!([
+            {"keyword": "type", "pointer": "/version", "detail": "Input should be a valid integer"},
+        ]))})
+    );
+
     h.send_text(r#"{"action":"subscribe","topic":"room:lobby","ref":"s1"}"#);
     assert_eq!(h.receive_all().await, [subscribed(Some("s1")), roster.clone()]);
     // A duplicate subscribe confirms again without rerunning on_subscribe.

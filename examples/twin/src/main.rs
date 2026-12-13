@@ -67,11 +67,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut builder = Engine::builder();
     if let Some(hosts) = flag("redis").filter(|h| !h.is_empty()) {
-        let options = RedisPubSubOptions {
-            hosts: hosts.split(',').map(str::to_string).collect(),
-            prefix: flag("prefix").unwrap_or_else(|| "chanxtwin".to_string()),
-            ..RedisPubSubOptions::default()
-        };
+        let options = RedisPubSubOptions::default()
+            .hosts(hosts.split(','))
+            .prefix(flag("prefix").unwrap_or_else(|| "chanxtwin".to_string()));
         builder = builder.layer(Arc::new(RedisPubSubLayer::new(options).await?));
     }
     let engine = builder.build();

@@ -34,6 +34,17 @@ impl Params {
     pub fn as_map(&self) -> &BTreeMap<String, String> {
         &self.0
     }
+
+    /// The values percent-decoded, for an adapter whose framework hands them
+    /// as written in the URL.
+    pub fn percent_decoded(self) -> Self {
+        Self(
+            self.0
+                .into_iter()
+                .map(|(name, value)| (name, percent_decode(&value, false)))
+                .collect(),
+        )
+    }
 }
 
 impl From<BTreeMap<String, String>> for Params {
@@ -61,7 +72,7 @@ impl Query {
                 .filter(|pair| !pair.is_empty())
                 .map(|pair| {
                     let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-                    (percent_decode(key), percent_decode(value))
+                    (percent_decode(key, true), percent_decode(value, true))
                 })
                 .collect(),
         )
@@ -89,13 +100,14 @@ impl Query {
     }
 }
 
-fn percent_decode(s: &str) -> String {
+/// A plus is a space in a query string, and itself in a path.
+fn percent_decode(s: &str, plus_is_space: bool) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
         match bytes[i] {
-            b'+' => out.push(b' '),
+            b'+' if plus_is_space => out.push(b' '),
             b'%' if bytes.len() >= i + 3 && s.is_char_boundary(i + 1) && s.is_char_boundary(i + 3) => {
                 match u8::from_str_radix(&s[i + 1..i + 3], 16) {
                     Ok(byte) => {

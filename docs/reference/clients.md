@@ -173,7 +173,8 @@ Every call is cancel safe: wrap any of them in `tokio::time::timeout` or use the
 ### Topics
 
 `client.topic(name)` returns a handle on a topic multiplexed over the connection. Frames
-of that topic go to the handle, not to `client.receive()`:
+of that topic go to the handle, not to `client.receive()`. Handles for one name, clones
+included, share the subscription, and dropping the last one unsubscribes:
 
 <!-- example: clients_typed -->
 ```rust,ignore
@@ -475,7 +476,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-`generate` returns the three files by name. `Options { rustfmt: false }` skips the
+`generate` returns the three files by name. `Options::default().rustfmt(false)` skips the
 formatting.
 
 | Function | Does |

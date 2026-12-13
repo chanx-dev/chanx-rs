@@ -33,6 +33,7 @@ enum Kind {
 /// dict of channels_redis.
 #[cfg(feature = "redis-sentinel")]
 #[derive(Clone, Default)]
+#[non_exhaustive]
 pub struct RedisSentinelOptions {
     /// Sentinel URLs (redis://host:26379). Credentials in a URL are those of
     /// the Sentinel itself (Python's `sentinel_kwargs`).
@@ -42,6 +43,39 @@ pub struct RedisSentinelOptions {
     pub db: i64,
     pub username: Option<String>,
     pub password: Option<String>,
+}
+
+#[cfg(feature = "redis-sentinel")]
+impl RedisSentinelOptions {
+    /// The master `master_name` as these Sentinels know it.
+    pub fn new(
+        sentinels: impl IntoIterator<Item = impl Into<String>>,
+        master_name: impl Into<String>,
+    ) -> Self {
+        Self {
+            sentinels: sentinels.into_iter().map(Into::into).collect(),
+            master_name: master_name.into(),
+            ..Self::default()
+        }
+    }
+
+    /// Sets [`db`](Self::db).
+    pub fn db(mut self, db: i64) -> Self {
+        self.db = db;
+        self
+    }
+
+    /// Sets [`username`](Self::username).
+    pub fn username(mut self, username: impl Into<String>) -> Self {
+        self.username = Some(username.into());
+        self
+    }
+
+    /// Sets [`password`](Self::password).
+    pub fn password(mut self, password: impl Into<String>) -> Self {
+        self.password = Some(password.into());
+        self
+    }
 }
 
 impl RedisHost {
@@ -310,7 +344,9 @@ impl Connector {
             return Err(backend(error));
         }
         self.forget(id);
-        if fresh {
+        // Not after a timeout: the server may still run the command, and a second
+        // PUBLISH would deliver the message twice.
+        if fresh || error.is_timeout() {
             return Err(backend(error));
         }
         let (id, mut connection, _) = self.connection().await?;

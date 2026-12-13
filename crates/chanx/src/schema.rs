@@ -14,6 +14,7 @@ use serde_json::{Map, Number, Value};
 ///
 /// [`ErrorFormat::Pydantic`]: crate::ErrorFormat::Pydantic
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct Issue {
     #[serde(rename = "type")]
     pub kind: String,

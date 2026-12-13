@@ -99,7 +99,7 @@ impl ClientBuilder {
         }
         let (socket, _) = connect_async(request.clone())
             .await
-            .map_err(|err| Error::Connect(Box::new(err)))?;
+            .map_err(|err| Error::Connect(err.into()))?;
         let (commands, outbox) = mpsc::channel(OUTBOX);
         let (inbox_tx, inbox_rx) = mpsc::unbounded_channel();
         let (closed_tx, closed) = watch::channel(None);
@@ -213,7 +213,7 @@ impl Client {
     }
 
     /// A handle on a topic multiplexed over this connection. Handles for the
-    /// same name share one inbox.
+    /// same name share one inbox. Dropping the last one unsubscribes.
     pub fn topic(&self, name: impl Into<String>) -> Topic {
         let name = name.into();
         let mut routes = lock(&self.shared.routes);
@@ -235,6 +235,24 @@ impl Client {
         };
         drop(routes);
         Topic::new(self.clone(), name, inbox)
+    }
+
+    /// Called as a topic handle is dropped: the last one takes the topic's
+    /// route with it and, when subscribed, unsubscribes.
+    pub(crate) fn release_topic(&self, name: &str, inbox: &Inbox) {
+        let mut routes = lock(&self.shared.routes);
+        let last = routes
+            .topics
+            .get(name)
+            // The route holds the only other reference.
+            .is_some_and(|route| Arc::ptr_eq(&route.inbox, inbox) && Arc::strong_count(inbox) == 2);
+        if last && let Some(text) = routes.release(name) {
+            // Not waited for: a full outbox leaves the subscription to the server.
+            let _ = self
+                .shared
+                .commands
+                .try_send(Command::Frame { text, epoch: None });
+        }
     }
 
     /// Closes with code 1000 and waits for the connection to end.

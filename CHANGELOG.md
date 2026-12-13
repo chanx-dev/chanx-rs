@@ -1,5 +1,55 @@
 # Changelog
 
+## 2.0.0 (unreleased)
+
+The first stable release. The major version is the chanx contract's, shared with Python
+chanx, chanx-go and chanx-js: 2.x speaks the chanx 2 protocol.
+
+Fixed, to match Python chanx on the wire:
+
+- A consumer or topic with one handler validates as a union discriminated by `action`,
+  like one with several: a frame without an action is refused instead of handled, and a
+  wrong action is one `enum` error.
+- `"version": null` is a validation error. A null `topic`, `ref` or `seq` still counts as
+  absent.
+- A Fernet token dated in the future is accepted when the layer checks no age (the
+  pub/sub layer), as `cryptography` does.
+- A list of any value is documented with `"items": {}` and not `"items": true`.
+
+Fixed:
+
+- A frame beyond `max_frame_size` closes with 1009 on every adapter. The framework's own
+  limit used to end the connection first, with 1000.
+- Path parameters are percent-decoded on warp and hyper, as on the other adapters.
+- A Redis command that timed out is not sent again, so a slow server no longer delivers
+  a published message twice.
+- Two live connections that drew the same id no longer hide each other from
+  `Engine::shutdown`, which then waited for good.
+- `chanx-client`: dropping the last handle of a topic releases it and unsubscribes;
+  handles used to be kept, and subscribed again after every reconnect, for the life of
+  the connection.
+- `chanx-client`: `close()` and dropping the last handle no longer wait for a peer that
+  stopped reading.
+- `chanx-codegen`: boolean subschemas (`"items": true`) are read, and an enum value
+  `self` gives the variant `Self_`.
+
+Changed:
+
+- `chanx_client::Error::Connect` holds a `ConnectError` and no longer the WebSocket
+  library's error type, which stays reachable as its source.
+- `TransportError::TooBig`, returned by `TransportError::read`, tells the engine a frame
+  went over the limit. `Params::percent_decoded` decodes raw path parameters.
+- The option structs (`InMemoryOptions`, `RedisPubSubOptions`, `RedisQueueOptions`,
+  `RedisSentinelOptions`, `SerializerOptions`, `chanx_codegen::Options`) are
+  non-exhaustive and have a setter per field, so options can be added in 2.x:
+  `RedisPubSubOptions::default().hosts(["redis://localhost:6379"])` replaces the struct
+  literal. `RedisSentinelOptions::new(sentinels, master_name)` starts one.
+- The structs the library hands out are non-exhaustive: `ProblemDetails`,
+  `ValidationFailure` (built with `ValidationFailure::new`), `Issue`, `AuthError`,
+  `Credential`, `MessageInfo`, the introspection types, `asyncapi::Info` and `Server`,
+  `Operation`, `testing::Sent`, and the client's `Closed` and `RequestError`. So are
+  `ErrorFormat` and `chanx_codegen::Format`.
+
 ## 0.1.0 (2026-12-11)
 
 The first release: the chanx protocol for Rust.

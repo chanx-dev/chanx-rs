@@ -71,7 +71,7 @@ mod topic;
 mod url;
 
 pub use client::{Client, ClientBuilder};
-pub use error::{Closed, DecodeError, Error, RequestError, Result};
+pub use error::{Closed, ConnectError, DecodeError, Error, RequestError, Result};
 pub use frame::{Decode, Frame};
 pub use reconnect::{ConnectionState, Reconnect};
 pub use topic::Topic;

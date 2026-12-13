@@ -72,10 +72,8 @@ pub(super) fn decrypt(keys: &[Key], token: &[u8], ttl: u64, now: u64) -> Result<
     let mut timestamp = [0; 8];
     timestamp.copy_from_slice(&token[1..9]);
     let timestamp = u64::from_be_bytes(timestamp);
-    if ttl > 0 && timestamp.saturating_add(ttl) < now {
-        return Err(invalid());
-    }
-    if timestamp > now.saturating_add(MAX_CLOCK_SKEW) {
+    // As cryptography: a token from the future is refused only when ages are checked.
+    if ttl > 0 && (timestamp.saturating_add(ttl) < now || timestamp > now.saturating_add(MAX_CLOCK_SKEW)) {
         return Err(invalid());
     }
     let (body, signature) = token.split_at(token.len() - MAC);
@@ -143,9 +141,10 @@ mod tests {
         assert_eq!(decrypt(&keys, &old, 0, now).unwrap(), b"{}");
         assert_eq!(decrypt(&keys, &old, 60, now).unwrap(), b"{}");
         let ahead = encrypt(&keys[0], b"{}", now + 60);
-        assert_eq!(decrypt(&keys, &ahead, 0, now).unwrap(), b"{}");
+        assert_eq!(decrypt(&keys, &ahead, 30, now).unwrap(), b"{}");
         let future = encrypt(&keys[0], b"{}", now + 61);
-        assert!(decrypt(&keys, &future, 0, now).is_err());
+        assert!(decrypt(&keys, &future, 30, now).is_err());
+        assert_eq!(decrypt(&keys, &future, 0, now).unwrap(), b"{}");
     }
 
     #[test]

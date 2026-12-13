@@ -18,11 +18,31 @@ pub enum TransportError {
     /// The connection was closed by either side.
     #[error("websocket closed: {code} {reason}")]
     Closed { code: u16, reason: String },
+    /// A frame beyond the size the library was told to accept. The connection
+    /// is closed with 1009.
+    #[error("websocket: frame too large")]
+    TooBig,
     #[error("websocket: {0}")]
     Io(String),
 }
 
+/// How the WebSocket libraries word a frame over their limit: tungstenite's
+/// capacity error and actix's overflow. Frameworks wrap tungstenite's error in
+/// their own type, so its text is all an adapter can rely on.
+const TOO_BIG: [&str; 2] = ["Space limit exceeded", "payload reached size limit"];
+
 impl TransportError {
+    /// A library's error from reading: [`TooBig`](Self::TooBig) when it says a
+    /// frame went over the limit, else [`Io`](Self::Io).
+    pub fn read(error: impl std::fmt::Display) -> Self {
+        let text = error.to_string();
+        if TOO_BIG.iter().any(|phrase| text.contains(phrase)) {
+            Self::TooBig
+        } else {
+            Self::Io(text)
+        }
+    }
+
     /// A close without a status code (1005).
     pub fn closed_without_status() -> Self {
         Self::Closed {

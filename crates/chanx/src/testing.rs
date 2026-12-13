@@ -451,6 +451,7 @@ pub enum Target {
 
 /// One message a [`SpyLayer`] saw.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Sent {
     pub target: Target,
     pub message: LayerMessage,

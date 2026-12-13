@@ -37,65 +37,41 @@ enum Undecoded {
     Invalid(Vec<Issue>),
 }
 
-/// Validates content against a handler set: with one handler the content
-/// validates as that message (a wrong action is a literal_error), with several
-/// as a union discriminated by action (the action leads every loc).
+/// Validates content as a union discriminated by action, even with one
+/// handler, as Python does: the action is required and leads every loc.
 fn decode_message(
     handlers: &HashMap<String, Arc<Handler>>,
     content: &mut Map<String, Value>,
 ) -> Result<(Arc<Handler>, Decoded), Undecoded> {
-    let action = content.get(FIELD_ACTION);
-    let mut issues = Vec::new();
-    let mut prefix = Vec::new();
-    let handler = match handlers.len() {
-        0 => return Err(Undecoded::NoHandlers),
-        1 => {
-            let only = handlers.values().next().expect("one handler");
-            if let Some(raw) = action
-                && raw.as_str() != Some(only.input.action)
-            {
-                issues.push(Issue::new(
-                    "literal_error",
-                    vec![FIELD_ACTION.into()],
-                    format!("Input should be {}", py_repr(&only.input.action.into())),
-                ));
-            }
-            only
-        }
-        _ => {
-            let Some(raw) = action else {
-                return Err(Undecoded::Invalid(vec![Issue::new(
-                    "union_tag_not_found",
-                    Vec::new(),
-                    "Unable to extract tag using discriminator 'action'",
-                )]));
-            };
-            let tag = raw.as_str().map_or_else(|| py_repr(raw), str::to_string);
-            let Some(found) = raw.as_str().and_then(|a| handlers.get(a)) else {
-                let mut expected: Vec<&str> = handlers.keys().map(String::as_str).collect();
-                expected.sort_unstable();
-                let expected: Vec<String> = expected.iter().map(|a| format!("'{a}'")).collect();
-                return Err(Undecoded::Invalid(vec![Issue::new(
-                    "union_tag_invalid",
-                    Vec::new(),
-                    format!(
-                        "Input tag '{tag}' found using 'action' does not match any of the expected tags: {}",
-                        expected.join(", ")
-                    ),
-                )]));
-            };
-            prefix.push(Value::from(found.input.action));
-            found
-        }
-    };
-    match decode_payload(handler, content, prefix) {
-        Ok(message) if issues.is_empty() => Ok((handler.clone(), message)),
-        Ok(_) => Err(Undecoded::Invalid(issues)),
-        Err(more) => {
-            issues.extend(more);
-            Err(Undecoded::Invalid(issues))
-        }
+    if handlers.is_empty() {
+        return Err(Undecoded::NoHandlers);
     }
+    let Some(raw) = content.get(FIELD_ACTION) else {
+        return Err(Undecoded::Invalid(vec![Issue::new(
+            "union_tag_not_found",
+            Vec::new(),
+            "Unable to extract tag using discriminator 'action'",
+        )]));
+    };
+    let Some(handler) = raw.as_str().and_then(|a| handlers.get(a)) else {
+        let tag = raw.as_str().map_or_else(|| py_repr(raw), str::to_string);
+        let mut expected: Vec<&str> = handlers.keys().map(String::as_str).collect();
+        expected.sort_unstable();
+        let expected: Vec<String> = expected.iter().map(|a| format!("'{a}'")).collect();
+        return Err(Undecoded::Invalid(vec![Issue::new(
+            "union_tag_invalid",
+            Vec::new(),
+            format!(
+                "Input tag '{tag}' found using 'action' does not match any of the expected tags: {}",
+                expected.join(", ")
+            ),
+        )]));
+    };
+    let handler = handler.clone();
+    let prefix = vec![Value::from(handler.input.action)];
+    decode_payload(&handler, content, prefix)
+        .map(|message| (handler, message))
+        .map_err(Undecoded::Invalid)
 }
 
 fn decode_payload(
@@ -193,8 +169,9 @@ impl Conn {
         let mut issues = Vec::new();
         let present =
             |object: &Map<String, Value>, key: &str| object.get(key).filter(|v| !v.is_null()).cloned();
-        if let Some(raw) = present(&object, FIELD_VERSION)
-            && let Err(issue) = lax_int(&raw, FIELD_VERSION)
+        // Python's envelope gives version a default but no None: a null is an int_type.
+        if let Some(raw) = object.get(FIELD_VERSION)
+            && let Err(issue) = lax_int(raw, FIELD_VERSION)
         {
             issues.push(issue);
         }

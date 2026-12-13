@@ -33,11 +33,8 @@ use chanx::layers::redis::{RedisPubSubLayer, RedisPubSubOptions};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let layer = RedisPubSubLayer::new(RedisPubSubOptions {
-        hosts: vec!["redis://localhost:6379".to_string()],
-        ..RedisPubSubOptions::default()
-    })
-    .await?;
+    let options = RedisPubSubOptions::default().hosts(["redis://localhost:6379"]);
+    let layer = RedisPubSubLayer::new(options).await?;
     let engine = Engine::builder().layer(Arc::new(layer)).build();
     // ... mount routes, serve ...
 #   let _ = engine;
@@ -55,11 +52,8 @@ use chanx::layers::redis::{RedisQueueLayer, RedisQueueOptions};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let layer = RedisQueueLayer::new(RedisQueueOptions {
-        hosts: vec!["redis://localhost:6379".to_string()],
-        ..RedisQueueOptions::default()
-    })
-    .await?;
+    let options = RedisQueueOptions::default().hosts(["redis://localhost:6379"]);
+    let layer = RedisQueueLayer::new(options).await?;
     let engine = Engine::builder().layer(Arc::new(layer)).build();
     // ... mount routes, serve ...
 #   let _ = engine;
@@ -156,11 +150,9 @@ oldest message is dropped, logged, and reported to `on_overflow`.
 ```rust
 use chanx::layers::redis::RedisQueueOptions;
 
-let options = RedisQueueOptions {
-    capacity: 100,
-    channel_capacity: vec![("tasks.*".to_string(), 1000), ("specific.*".to_string(), 50)],
-    ..RedisQueueOptions::default()
-};
+let options = RedisQueueOptions::default()
+    .capacity(100)
+    .channel_capacity([("tasks.*", 1000), ("specific.*", 50)]);
 # let _ = options;
 ```
 
@@ -229,10 +221,10 @@ use chanx::layers::redis::{RedisHost, RedisPubSubOptions, driver};
 
 fn options() -> Result<RedisPubSubOptions, driver::RedisError> {
     let client = driver::Client::open("redis://cache.internal:6379/2")?;
-    Ok(RedisPubSubOptions {
-        clients: vec![RedisHost::client(client), RedisHost::url("redis://other.internal:6379")],
-        ..RedisPubSubOptions::default()
-    })
+    Ok(RedisPubSubOptions::default().clients([
+        RedisHost::client(client),
+        RedisHost::url("redis://other.internal:6379"),
+    ]))
 }
 # let _ = options();
 ```
@@ -246,20 +238,13 @@ follows a failover on its next reconnect.
 ```rust,ignore
 use chanx_layers::redis::{RedisHost, RedisPubSubOptions, RedisSentinelOptions};
 
-let master = RedisHost::sentinel(RedisSentinelOptions {
-    sentinels: vec![
-        "redis://sentinel-1:26379".to_string(),
-        "redis://sentinel-2:26379".to_string(),
-    ],
-    master_name: "mymaster".to_string(),
-    db: 0,
-    password: Some("secret".to_string()),
-    ..RedisSentinelOptions::default()
-})?;
-let options = RedisPubSubOptions {
-    clients: vec![master],
-    ..RedisPubSubOptions::default()
-};
+let sentinels = ["redis://sentinel-1:26379", "redis://sentinel-2:26379"];
+let master = RedisHost::sentinel(
+    RedisSentinelOptions::new(sentinels, "mymaster")
+        .db(0)
+        .password("secret"),
+)?;
+let options = RedisPubSubOptions::default().clients([master]);
 ```
 
 This is the host dict of channels_redis:
@@ -293,10 +278,7 @@ HMAC-SHA256 signature):
 ```rust
 use chanx::layers::redis::RedisPubSubOptions;
 
-let options = RedisPubSubOptions {
-    symmetric_encryption_keys: vec!["new-secret".to_string(), "old-secret".to_string()],
-    ..RedisPubSubOptions::default()
-};
+let options = RedisPubSubOptions::default().symmetric_encryption_keys(["new-secret", "old-secret"]);
 # let _ = options;
 ```
 

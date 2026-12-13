@@ -31,6 +31,7 @@ impl ChannelCapacity {
 
 /// Mirrors `InMemoryChannelLayer`'s constructor. Zero values mean the default.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct InMemoryOptions {
     /// Messages a channel holds before `send` fails. Default 100.
     pub capacity: usize,
@@ -50,6 +51,32 @@ impl Default for InMemoryOptions {
             group_expiry: Duration::from_secs(24 * 60 * 60),
             channel_capacity: Vec::new(),
         }
+    }
+}
+
+impl InMemoryOptions {
+    /// Sets [`capacity`](Self::capacity).
+    pub fn capacity(mut self, capacity: usize) -> Self {
+        self.capacity = capacity;
+        self
+    }
+
+    /// Sets [`expiry`](Self::expiry).
+    pub fn expiry(mut self, expiry: Duration) -> Self {
+        self.expiry = expiry;
+        self
+    }
+
+    /// Sets [`group_expiry`](Self::group_expiry).
+    pub fn group_expiry(mut self, group_expiry: Duration) -> Self {
+        self.group_expiry = group_expiry;
+        self
+    }
+
+    /// Sets [`channel_capacity`](Self::channel_capacity).
+    pub fn channel_capacity(mut self, channel_capacity: impl IntoIterator<Item = ChannelCapacity>) -> Self {
+        self.channel_capacity = channel_capacity.into_iter().collect();
+        self
     }
 }
 

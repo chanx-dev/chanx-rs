@@ -633,3 +633,81 @@ async fn futures_are_send() {
     assert_send(topic.receive());
     assert_send(Client::connect("ws://localhost"));
 }
+
+#[tokio::test]
+async fn dropping_the_last_handle_unsubscribes() {
+    let (engine, addr) = serve().await;
+    let h = Client::connect(format!("ws://{addr}/ws/topics")).await.unwrap();
+    let lobby = h.topic("room:lobby");
+    let clone = lobby.clone();
+    lobby.subscribe().await.unwrap();
+    lobby.receive().await.unwrap().decode::<RosterMessage>().unwrap();
+
+    // A clone keeps the subscription.
+    drop(lobby);
+    let echoed: PostedMessage = clone
+        .request(EchoMessage {
+            payload: post("still here"),
+        })
+        .await
+        .unwrap();
+    assert_eq!(echoed.payload.body, "still here");
+
+    drop(clone);
+    let again = h.topic("room:lobby");
+    let refused = async {
+        loop {
+            match again
+                .request::<PostedMessage>(EchoMessage { payload: post("x") })
+                .await
+            {
+                Err(err) => return err,
+                Ok(_) => tokio::time::sleep(Duration::from_millis(10)).await,
+            }
+        }
+    };
+    let err = tokio::time::timeout(Duration::from_secs(3), refused)
+        .await
+        .expect("the server dropped the subscription");
+    assert_eq!(problem_type(&err), ERROR_NOT_SUBSCRIBED);
+    // The confirmation of that unsubscribe is nobody's frame.
+    quiet(&h).await;
+
+    h.close().await;
+    engine.shutdown().await;
+}
+
+/// A peer that accepts the handshake and then never reads.
+async fn deaf_server() -> String {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap().to_string();
+    tokio::spawn(async move {
+        let mut held = Vec::new();
+        while let Ok((stream, _)) = listener.accept().await {
+            held.push(tokio_tungstenite::accept_async(stream).await.unwrap());
+        }
+    });
+    addr
+}
+
+#[tokio::test]
+async fn close_does_not_wait_for_a_peer_that_stopped_reading() {
+    let addr = deaf_server().await;
+    let client = Client::connect(format!("ws://{addr}/")).await.unwrap();
+    let writer = client.clone();
+    // More than the socket buffers take: the writer blocks on the socket.
+    let flood = tokio::spawn(async move {
+        let chunk = "x".repeat(1 << 20);
+        for _ in 0..256 {
+            if writer.send(Outgoing::new("blob", json!(chunk))).await.is_err() {
+                break;
+            }
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let closed = tokio::time::timeout(Duration::from_secs(15), client.close())
+        .await
+        .expect("close returned");
+    assert_eq!(closed.code, None);
+    flood.await.unwrap();
+}

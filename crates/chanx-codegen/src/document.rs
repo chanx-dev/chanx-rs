@@ -102,6 +102,7 @@ pub(crate) struct Schema {
     pub properties: Vec<(String, Schema)>,
     #[serde(default)]
     pub required: Vec<String>,
+    #[serde(default, deserialize_with = "additional")]
     pub items: Option<Box<Schema>>,
     #[serde(rename = "additionalProperties", default, deserialize_with = "additional")]
     pub additional_properties: Option<Box<Schema>>,
@@ -175,12 +176,27 @@ fn ordered<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<(String, Sc
     deserializer.deserialize_map(Ordered)
 }
 
-/// `additionalProperties` is a schema or a boolean; only a schema types the values.
+/// `additionalProperties` and `items` are a schema or a boolean; only a schema types the values.
 fn additional<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Box<Schema>>, D::Error> {
     match Option::<Value>::deserialize(deserializer)? {
         Some(schema @ Value::Object(_)) => serde_json::from_value(schema)
             .map(Some)
             .map_err(serde::de::Error::custom),
         _ => Ok(None),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Schema;
+
+    #[test]
+    fn boolean_subschemas_are_untyped() {
+        let schema: Schema = serde_json::from_str(
+            r#"{"type": "object", "properties": {"tags": {"type": "array", "items": true}}, "additionalProperties": false}"#,
+        )
+        .unwrap();
+        assert!(schema.property("tags").unwrap().items.is_none());
+        assert!(schema.additional_properties.is_none());
     }
 }

@@ -37,6 +37,7 @@ pub fn topic_error_type(reason: &str) -> &'static str {
 
 /// The standard error payload, an RFC 9457 problem details object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ProblemDetails {
     #[serde(rename = "type")]
     pub problem_type: String,
@@ -53,12 +54,30 @@ pub struct ProblemDetails {
 /// One entry of [`ProblemDetails::errors`]: the JSON Schema keyword that failed,
 /// a JSON Pointer to the failing value, and for "required" the missing member.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[non_exhaustive]
 pub struct ValidationFailure {
     pub keyword: String,
     pub pointer: String,
     pub detail: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub property: Option<Value>,
+}
+
+impl ValidationFailure {
+    pub fn new(keyword: impl Into<String>, pointer: impl Into<String>, detail: impl Into<String>) -> Self {
+        Self {
+            keyword: keyword.into(),
+            pointer: pointer.into(),
+            detail: detail.into(),
+            property: None,
+        }
+    }
+
+    /// Names the missing member of a "required" failure.
+    pub fn property(mut self, property: impl Into<Value>) -> Self {
+        self.property = Some(property.into());
+        self
+    }
 }
 
 impl ProblemDetails {

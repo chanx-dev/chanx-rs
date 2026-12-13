@@ -167,7 +167,7 @@ impl FeedTopic {
 
 /// The engine every adapter mounts.
 pub fn engine() -> Engine {
-    let engine = Engine::new();
+    let engine = Engine::builder().max_frame_size(Some(MAX_FRAME)).build();
     let mount = || -> chanx::Result<()> {
         engine.route("/ws/room/{room}", RoomConsumer)?;
         // Authenticates after the upgrade: an authentication message, then a close.
@@ -219,6 +219,9 @@ impl Default for Options {
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 const WAIT: Duration = Duration::from_secs(3);
+
+/// Small, so the suite can send a frame beyond it.
+const MAX_FRAME: usize = 64 * 1024;
 
 async fn open(addr: &str, path: &str, headers: &[(&str, &str)]) -> Result<Socket, tungstenite::Error> {
     let mut request = format!("ws://{addr}{path}").into_client_request()?;
@@ -446,6 +449,30 @@ pub async fn run(addr: &str, engine: &Engine, options: Options) {
         "the selected subprotocol"
     );
     assert_eq!(frame(&mut sub).await["payload"]["status_code"], 200);
+
+    // A path parameter arrives percent-decoded, as ASGI's path is.
+    let mut encoded = open(addr, "/ws/room/a%2Db", &[])
+        .await
+        .expect("connect to /ws/room/a%2Db");
+    send(&mut encoded, json!({"action": "whoami"})).await;
+    assert_eq!(
+        frame(&mut encoded).await["payload"]["room"],
+        "a-b",
+        "decoded path parameter"
+    );
+
+    // A frame beyond max_frame_size closes with 1009.
+    let mut big = open(addr, "/ws/room/big", &[])
+        .await
+        .expect("connect to /ws/room/big");
+    big.send(WsMessage::Text("x".repeat(2 * MAX_FRAME).into()))
+        .await
+        .expect("big frame sent");
+    assert_eq!(
+        next(&mut big).await,
+        Err(1009),
+        "close code for a frame too large"
+    );
 
     // A user set by framework middleware.
     if options.middleware {

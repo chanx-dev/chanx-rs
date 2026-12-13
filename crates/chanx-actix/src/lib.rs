@@ -204,7 +204,7 @@ async fn forward(
                 reason: reason.description.unwrap_or_default(),
             }),
             Some(Ok(AggregatedMessage::Close(None))) => Err(TransportError::closed_without_status()),
-            Some(Err(err)) => Err(TransportError::Io(err.to_string())),
+            Some(Err(err)) => Err(TransportError::read(err)),
             None => Err(TransportError::Closed {
                 code: 1006,
                 reason: String::new(),

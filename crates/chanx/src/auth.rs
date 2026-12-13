@@ -15,6 +15,7 @@ pub type User = Arc<dyn Any + Send + Sync>;
 /// the upgrade.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("chanx: {status} {detail}")]
+#[non_exhaustive]
 pub struct AuthError {
     pub status: u16,
     pub detail: String,
@@ -65,6 +66,7 @@ fn non_empty(detail: String, fallback: &str) -> String {
 /// Where authentication reads a credential from, documented in AsyncAPI as a
 /// security scheme. Any one of a consumer's credentials is enough.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Credential {
     pub name: String,
     /// "query", "header" or "cookie".

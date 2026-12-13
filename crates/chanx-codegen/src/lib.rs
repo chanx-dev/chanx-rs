@@ -28,7 +28,7 @@
 //!     "schemas": {"PingMessage": {"type": "object", "properties": {"action": {"const": "ping"}}}}
 //!   }
 //! }"##;
-//! let options = chanx_codegen::Options { rustfmt: false };
+//! let options = chanx_codegen::Options::default().rustfmt(false);
 //! let files = chanx_codegen::generate(document, &options).unwrap();
 //! assert!(files["messages.rs"].contains("pub struct PingMessage;"));
 //! assert!(files["channels.rs"].contains("pub struct EchoClient {"));
@@ -87,6 +87,7 @@ pub(crate) fn fail<T>(message: String) -> Result<T, Error> {
 
 /// Configures [`generate`].
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Options {
     /// Formats the output with the `rustfmt` on the path, on by default.
     pub rustfmt: bool,
@@ -95,6 +96,14 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self { rustfmt: true }
+    }
+}
+
+impl Options {
+    /// Sets [`rustfmt`](Self::rustfmt).
+    pub fn rustfmt(mut self, rustfmt: bool) -> Self {
+        self.rustfmt = rustfmt;
+        self
     }
 }
 

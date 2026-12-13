@@ -100,6 +100,8 @@ where
                       headers,
                       query: String| {
                     let params: Params = route.param_names().into_iter().zip(values).collect();
+                    // warp hands the segments as written in the URL.
+                    let params = params.percent_decoded();
                     let mut request = Request::new(path.as_str())
                         .with_params(params)
                         .with_query(Query::parse(&query))
@@ -194,7 +196,7 @@ impl Transport for WarpTransport {
                         return Err(TransportError::closed_without_status());
                     }
                 }
-                Some(Err(err)) => return Err(TransportError::Io(err.to_string())),
+                Some(Err(err)) => return Err(TransportError::read(err)),
                 None => {
                     return Err(TransportError::Closed {
                         code: 1006,

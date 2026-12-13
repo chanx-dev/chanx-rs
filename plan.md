@@ -58,15 +58,15 @@ Incoming frame handling, in order:
 3. Not an object: `model_type`, loc `[]`, "Input should be a valid dictionary or instance of Envelope".
 4. Envelope: `version` and `seq` lax ints (`"12"`, `"1_000"`, `"12.0"`, `true` ok; `1.5` is
    `int_from_float`, `"x"` is `int_parsing`, others `int_type`); `topic` and `ref` strings
-   (`string_type`). `null` counts as absent. All envelope issues are reported together.
+   (`string_type`). `null` counts as absent, except for `version` (`int_type`). All envelope
+   issues are reported together.
 5. Reserved keys stripped; keys decamelized when `camelize`.
 6. No topic (and no default topic): validate against the consumer's handlers.
    With a topic: `subscribe` / `unsubscribe`, else the subscription's handlers, else
    `not_subscribed`.
-7. Handler selection: one handler validates as that message (wrong action is
-   `literal_error` at `["action"]`, "Input should be 'x'"); several handlers are a union
-   discriminated by `action` (`union_tag_not_found`, `union_tag_invalid` with tags sorted,
-   and the action leads every loc).
+7. Handler selection: the handlers are a union discriminated by `action`, even when
+   there is one (`union_tag_not_found`, `union_tag_invalid` with tags sorted, and the
+   action leads every loc).
 8. Payload: `none_required` when the message has no payload, `missing` when required and
    absent, else schema validation.
 9. Reply = the handler's return value, sent with the frame's `ref`. Handler error:

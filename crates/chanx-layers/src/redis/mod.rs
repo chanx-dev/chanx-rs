@@ -38,6 +38,7 @@ pub type ReconnectHook = Arc<dyn Fn(usize) + Send + Sync>;
 
 /// Configures the pub/sub layer. Empty and zero values mean the default.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct RedisPubSubOptions {
     /// Redis URLs (redis://, unix://). Their order defines the shard ring and
     /// must match every process sharing it. Default redis://localhost:6379.
@@ -82,6 +83,77 @@ impl Default for RedisPubSubOptions {
             on_overflow: None,
             on_reconnect: None,
         }
+    }
+}
+
+impl RedisPubSubOptions {
+    /// Sets [`hosts`](Self::hosts).
+    pub fn hosts(mut self, hosts: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.hosts = hosts.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Sets [`clients`](Self::clients).
+    pub fn clients(mut self, clients: impl IntoIterator<Item = RedisHost>) -> Self {
+        self.clients = clients.into_iter().collect();
+        self
+    }
+
+    /// Sets [`prefix`](Self::prefix).
+    pub fn prefix(mut self, prefix: impl Into<String>) -> Self {
+        self.prefix = prefix.into();
+        self
+    }
+
+    /// Sets [`serializer_format`](Self::serializer_format).
+    pub fn serializer_format(mut self, serializer_format: impl Into<String>) -> Self {
+        self.serializer_format = serializer_format.into();
+        self
+    }
+
+    /// Sets [`symmetric_encryption_keys`](Self::symmetric_encryption_keys).
+    pub fn symmetric_encryption_keys(
+        mut self,
+        symmetric_encryption_keys: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        self.symmetric_encryption_keys = symmetric_encryption_keys.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Sets [`serializer`](Self::serializer).
+    pub fn serializer(mut self, serializer: Arc<dyn Serializer>) -> Self {
+        self.serializer = Some(serializer);
+        self
+    }
+
+    /// Sets [`buffer_size`](Self::buffer_size).
+    pub fn buffer_size(mut self, buffer_size: usize) -> Self {
+        self.buffer_size = buffer_size;
+        self
+    }
+
+    /// Sets [`subscribe_timeout`](Self::subscribe_timeout).
+    pub fn subscribe_timeout(mut self, subscribe_timeout: Duration) -> Self {
+        self.subscribe_timeout = subscribe_timeout;
+        self
+    }
+
+    /// Sets [`sharded`](Self::sharded).
+    pub fn sharded(mut self, sharded: bool) -> Self {
+        self.sharded = sharded;
+        self
+    }
+
+    /// Sets [`on_overflow`](Self::on_overflow).
+    pub fn on_overflow(mut self, on_overflow: OverflowHook) -> Self {
+        self.on_overflow = Some(on_overflow);
+        self
+    }
+
+    /// Sets [`on_reconnect`](Self::on_reconnect).
+    pub fn on_reconnect(mut self, on_reconnect: ReconnectHook) -> Self {
+        self.on_reconnect = Some(on_reconnect);
+        self
     }
 }
 

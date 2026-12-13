@@ -60,6 +60,10 @@ SCENARIO: list[tuple[str, str, str]] = [
     ("h", "open", "/ws/topics"),
     ("i", "open", "/ws/topics"),
     ("h", "send", '{"action":"ping","ref":"p1"}'),
+    # one handler is still a union discriminated by action
+    ("h", "send", "{}"),
+    ("h", "send", '{"action":"nope","payload":1,"ref":"z"}'),
+    ("h", "send", '{"action":"ping","version":null,"ref":"vn"}'),
     ("h", "send", '{"action":"subscribe","topic":"room:lobby","ref":"s1"}'),
     ("h", "send", '{"action":"subscribe","topic":"room:lobby","ref":"s2"}'),
     ("i", "send", '{"action":"subscribe","topic":"room:lobby"}'),

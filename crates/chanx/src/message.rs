@@ -52,6 +52,7 @@ pub trait Message: Sized + Send + Sync + 'static {
 
 /// Describes a message type: its action, AsyncAPI name and payload.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct MessageInfo {
     pub action: &'static str,
     /// The AsyncAPI name: the Rust type name unless overridden.

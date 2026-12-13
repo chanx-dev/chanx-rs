@@ -10,6 +10,7 @@ use crate::schema::Issue;
 
 /// The shape of error payloads (`error_format` in Python).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ErrorFormat {
     /// RFC 9457 problem details, the cross-language format.
     #[default]
@@ -91,11 +92,10 @@ fn validation_failure(issue: &Issue, data: &Value, camel: bool) -> ValidationFai
             }
         }
     }
-    ValidationFailure {
-        keyword: keyword_for(&issue.kind).to_string(),
-        pointer: json_pointer(&path),
-        detail: issue.msg.clone(),
-        property: missing,
+    let failure = ValidationFailure::new(keyword_for(&issue.kind), json_pointer(&path), issue.msg.clone());
+    match missing {
+        Some(property) => failure.property(property),
+        None => failure,
     }
 }
 

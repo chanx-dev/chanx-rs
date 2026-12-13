@@ -12,6 +12,10 @@ recorded from Python, a frame asserted in `examples/twin/tests`, or a step of
 | A text frame that is not JSON | `Invalid JSON: ` and Python's decoder message | `Invalid JSON: ` and serde_json's message |
 | A client that stops reading | left to the ASGI server | a bounded outbox; closed with 1013 after `write_timeout` |
 | A huge frame | left to the ASGI server (uvicorn: 16 MiB) | `max_frame_size`, 16 MiB by default; closed with 1009 |
+| A payload string that fails its `format` (a `Uuid`, a date) | keyword `format` at the field's pointer | the schema's `format` is not checked; serde refuses the value: keyword `custom` at `/payload` |
+| An envelope integer beyond 64 bits | Python's integers have no limit: `"seq": "99999999999999999999"` is accepted, `1e30` is refused | the string is refused (`int_parsing`), the float is read as the largest 64-bit integer |
+| `send_completion` set on one consumer | its topics' frames and events are not completed; only the global setting completes them | `RouteOptions::send_completion` completes the route's topic frames and events too |
+| An `authorize` hook that fails | no answer | an `unauthorized` error, as when it returns false |
 | Binary values on a msgpack layer | `bytes` | a list of integers: layer messages are JSON values |
 
 `interop/twin/known_differences.json` holds the first row with both servers' exact
@@ -25,6 +29,7 @@ answers, and the differential test asserts them.
 | Handler concurrency | one task per message | one task per frame; `RouteOptions::sequential` and `max_in_flight` to limit it, `ordered` topics to keep a topic's frames in order |
 | Redis queue layer (`RedisChannelLayer`) | available | available as `RedisQueueLayer`. It never writes the in-flight backup key, and a direct send to a process-local channel goes to the shard the receiver reads |
 | Authentication before the upgrade | after the socket is accepted | the same by default; `reject_before_upgrade` answers an HTTP 401 or 403 instead of upgrading |
+| Handlers still running when the connection closes | run to their end, or are cancelled at once with `cancel_handlers_on_disconnect` | get `disconnect_timeout` (5 seconds) to finish, then are aborted; the unsubscribe and disconnect hooks run after them |
 | Disconnect hook | `disconnect()` runs after the groups are left | `on_disconnect` runs before, so it can still broadcast to them |
 | Groups of a mixin | a subclass's `groups` replaces its parent's | each `#[groups]` hook, the mixins' included, adds to the consumer's |
 | Broadcasting from a topic handler without naming groups | the topic's own `groups`, empty unless set | the connection's groups |

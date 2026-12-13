@@ -68,6 +68,7 @@ const GROUP_SEND_SCRIPT: &str = "
 
 /// Configures the queue layer. Empty and zero values mean the default.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct RedisQueueOptions {
     /// Redis URLs. Their order defines the shard ring and must match every
     /// process sharing it. Default redis://localhost:6379.
@@ -118,6 +119,89 @@ impl Default for RedisQueueOptions {
             serializer: None,
             on_overflow: None,
         }
+    }
+}
+
+impl RedisQueueOptions {
+    /// Sets [`hosts`](Self::hosts).
+    pub fn hosts(mut self, hosts: impl IntoIterator<Item = impl Into<String>>) -> Self {
+        self.hosts = hosts.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Sets [`clients`](Self::clients).
+    pub fn clients(mut self, clients: impl IntoIterator<Item = RedisHost>) -> Self {
+        self.clients = clients.into_iter().collect();
+        self
+    }
+
+    /// Sets [`prefix`](Self::prefix).
+    pub fn prefix(mut self, prefix: impl Into<String>) -> Self {
+        self.prefix = prefix.into();
+        self
+    }
+
+    /// Sets [`expiry`](Self::expiry).
+    pub fn expiry(mut self, expiry: Duration) -> Self {
+        self.expiry = expiry;
+        self
+    }
+
+    /// Sets [`group_expiry`](Self::group_expiry).
+    pub fn group_expiry(mut self, group_expiry: Duration) -> Self {
+        self.group_expiry = group_expiry;
+        self
+    }
+
+    /// Sets [`capacity`](Self::capacity).
+    pub fn capacity(mut self, capacity: usize) -> Self {
+        self.capacity = capacity;
+        self
+    }
+
+    /// Sets [`channel_capacity`](Self::channel_capacity).
+    pub fn channel_capacity(
+        mut self,
+        channel_capacity: impl IntoIterator<Item = (impl Into<String>, usize)>,
+    ) -> Self {
+        self.channel_capacity = channel_capacity
+            .into_iter()
+            .map(|(pattern, capacity)| (pattern.into(), capacity))
+            .collect();
+        self
+    }
+
+    /// Sets [`serializer_format`](Self::serializer_format).
+    pub fn serializer_format(mut self, serializer_format: impl Into<String>) -> Self {
+        self.serializer_format = serializer_format.into();
+        self
+    }
+
+    /// Sets [`symmetric_encryption_keys`](Self::symmetric_encryption_keys).
+    pub fn symmetric_encryption_keys(
+        mut self,
+        symmetric_encryption_keys: impl IntoIterator<Item = impl Into<String>>,
+    ) -> Self {
+        self.symmetric_encryption_keys = symmetric_encryption_keys.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Sets [`random_prefix_length`](Self::random_prefix_length).
+    pub fn random_prefix_length(mut self, random_prefix_length: usize) -> Self {
+        self.random_prefix_length = random_prefix_length;
+        self
+    }
+
+    /// Sets [`serializer`](Self::serializer).
+    pub fn serializer(mut self, serializer: Arc<dyn Serializer>) -> Self {
+        self.serializer = Some(serializer);
+        self
+    }
+
+    /// Sets [`on_overflow`](Self::on_overflow).
+    pub fn on_overflow(mut self, on_overflow: OverflowHook) -> Self {
+        self.on_overflow = Some(on_overflow);
+        self
     }
 }
 

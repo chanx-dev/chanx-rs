@@ -5,6 +5,7 @@ use crate::{Error, fail};
 
 /// The syntax of an AsyncAPI document.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Format {
     Json,
     Yaml,

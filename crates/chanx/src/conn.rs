@@ -22,7 +22,7 @@ use crate::error::{BoxError, BoxFuture, Error, Result};
 use crate::frame::{Stamp, encode_frame};
 use crate::message::{AuthenticationMessage, AuthenticationPayload, Outgoing};
 use crate::request::{Params, Query, Request};
-use crate::transport::{Incoming, Transport};
+use crate::transport::{Incoming, Transport, TransportError};
 
 pub(crate) enum OutItem {
     Frame(String),
@@ -265,6 +265,12 @@ impl Conn {
         self.0.closed.store(true, Ordering::SeqCst);
         *self.0.forced.lock().unwrap_or_else(|p| p.into_inner()) = Some((code, reason.to_string()));
         self.0.cancel.cancel();
+    }
+
+    /// Tells live connections apart in the engine's registry. The id is short
+    /// enough for two of them to share one.
+    pub(crate) fn registry_key(&self) -> usize {
+        Arc::as_ptr(&self.0) as usize
     }
 
     /// Whether the connection is closing or closed.
@@ -732,7 +738,15 @@ async fn read_loop(conn: &Conn, io: &mut Io, inflight: &mut JoinSet<()>, route: 
                 }
             }
             frame = io.transport.recv(), if pending.is_none() => {
-                let Ok(frame) = frame else { break };
+                let frame = match frame {
+                    Ok(frame) => frame,
+                    Err(TransportError::TooBig) => {
+                        // Nothing more can be read, so the writer is not waited for.
+                        conn.force_close(close::MESSAGE_TOO_BIG, "frame too large");
+                        break;
+                    }
+                    Err(_) => break,
+                };
                 if conn.is_closed() {
                     continue;
                 }

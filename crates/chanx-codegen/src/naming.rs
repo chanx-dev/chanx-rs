@@ -30,6 +30,8 @@ fn identifier(name: String) -> String {
     match name.chars().next() {
         None => "X".to_string(),
         Some(first) if first.is_numeric() => format!("X{name}"),
+        // The one capitalized keyword, and it has no raw form.
+        Some(_) if name == "Self" => "Self_".to_string(),
         Some(_) => name,
     }
 }
@@ -119,6 +121,7 @@ mod tests {
         assert_eq!(type_name("2fa"), "X2fa");
         assert_eq!(variant_name("PENDING"), "Pending");
         assert_eq!(variant_name("high-ish"), "HighIsh");
+        assert_eq!(variant_name("self"), "Self_");
         assert_eq!(snake("roomName"), "room_name");
         assert_eq!(snake("HTTPServer2Go"), "http_server2_go");
         assert_eq!(snake("kind-id"), "kind_id");

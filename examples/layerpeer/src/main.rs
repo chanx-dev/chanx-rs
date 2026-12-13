@@ -55,23 +55,23 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let serializer_format = flag("format").unwrap_or_else(|| "msgpack".to_string());
     let layer: Box<dyn Layer> = match flag("layer").as_deref().unwrap_or("pubsub") {
         "pubsub" => Box::new(
-            RedisPubSubLayer::new(RedisPubSubOptions {
-                hosts: list("hosts"),
-                prefix,
-                serializer_format,
-                symmetric_encryption_keys: list("keys"),
-                ..RedisPubSubOptions::default()
-            })
+            RedisPubSubLayer::new(
+                RedisPubSubOptions::default()
+                    .hosts(list("hosts"))
+                    .prefix(prefix)
+                    .serializer_format(serializer_format)
+                    .symmetric_encryption_keys(list("keys")),
+            )
             .await?,
         ),
         "queue" => Box::new(
-            RedisQueueLayer::new(RedisQueueOptions {
-                hosts: list("hosts"),
-                prefix,
-                serializer_format,
-                symmetric_encryption_keys: list("keys"),
-                ..RedisQueueOptions::default()
-            })
+            RedisQueueLayer::new(
+                RedisQueueOptions::default()
+                    .hosts(list("hosts"))
+                    .prefix(prefix)
+                    .serializer_format(serializer_format)
+                    .symmetric_encryption_keys(list("keys")),
+            )
             .await?,
         ),
         other => return Err(format!("-layer must be pubsub or queue, not {other}").into()),
