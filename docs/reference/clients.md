@@ -458,6 +458,12 @@ nothing and broadcasts what it lists in `replies(...)`, like `chat` in the tutor
 no `request_*` method: its messages are documented as sent, and arrive through
 `receive()`.
 
+A consumer that only hosts topics and has no handler of its own still gets a client,
+named after the consumer, with one accessor per topic. An integer follows the `format`
+of its schema when the document has one (`uint64` is a `u64`), and is an `i64` otherwise.
+A schema that refers to itself through an array, a map or a `$ref` becomes a struct
+around the value, read through `.0`.
+
 Generation fails when two generated names would clash, and the error names both
 sources. Rename the channel, the topic or the schema on the server.
 

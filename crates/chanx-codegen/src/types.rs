@@ -9,10 +9,48 @@ use crate::document::{Schema, last_segment};
 use crate::naming::{field_name, snake, type_name, variant_name};
 use crate::{Error, Generator, HEADER, doc_comment, fail};
 
+macro_rules! integers {
+    ($($format:literal => $ty:ident),* $(,)?) => {
+        &[$(Integer {
+            format: $format,
+            name: stringify!($ty),
+            fits: |literal| literal.parse::<$ty>().is_ok(),
+        }),*]
+    };
+}
+
+struct Integer {
+    format: &'static str,
+    name: &'static str,
+    /// Whether a literal is in the type's range.
+    fits: fn(&str) -> bool,
+}
+
+/// The formats schemars writes for Rust's integers. `int` and `uint` are as
+/// wide as the server's pointers, so the client gives them 64 bits.
+const INTEGERS: &[Integer] = integers![
+    "int8" => i8,
+    "int16" => i16,
+    "int32" => i32,
+    "int64" => i64,
+    "int128" => i128,
+    "int" => i64,
+    "uint8" => u8,
+    "uint16" => u16,
+    "uint32" => u32,
+    "uint64" => u64,
+    "uint128" => u128,
+    "uint" => u64,
+];
+
+const DATA_DERIVES: &str =
+    "#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]\n";
+
 #[derive(Clone, PartialEq)]
 enum Ty {
     String,
-    Int,
+    /// The Rust integer type.
+    Int(&'static str),
     Float,
     Bool,
     Any,
@@ -27,7 +65,7 @@ impl Ty {
     fn render(&self) -> String {
         match self {
             Self::String => "String".to_string(),
-            Self::Int => "i64".to_string(),
+            Self::Int(name) => name.to_string(),
             Self::Float => "f64".to_string(),
             Self::Bool => "bool".to_string(),
             Self::Any => "serde_json::Value".to_string(),
@@ -39,10 +77,15 @@ impl Ty {
         }
     }
 
-    fn scalar(name: &str) -> Self {
+    fn scalar(name: &str, format: Option<&str>) -> Self {
         match name {
             "string" => Self::String,
-            "integer" => Self::Int,
+            "integer" => Self::Int(
+                INTEGERS
+                    .iter()
+                    .find(|integer| Some(integer.format) == format)
+                    .map_or("i64", |integer| integer.name),
+            ),
             "number" => Self::Float,
             "boolean" => Self::Bool,
             _ => Self::Any,
@@ -53,6 +96,15 @@ impl Ty {
         match self {
             Self::Any | Self::Option(_) => self,
             other => Self::Option(Box::new(other)),
+        }
+    }
+
+    /// The type this one mentions, at any depth.
+    fn named(&self) -> Option<&str> {
+        match self {
+            Self::Named(name) => Some(name),
+            Self::Vec(inner) | Self::Map(inner) | Self::Option(inner) | Self::Boxed(inner) => inner.named(),
+            _ => None,
         }
     }
 
@@ -85,6 +137,12 @@ enum Item {
         variants: Vec<(String, String)>,
     },
     Alias {
+        name: String,
+        doc: String,
+        ty: Ty,
+    },
+    /// An alias that expands to itself, which a `type` cannot.
+    Newtype {
         name: String,
         doc: String,
         ty: Ty,
@@ -143,6 +201,7 @@ impl Generator<'_> {
             self.types.items.push(item);
             next += 1;
         }
+        wrap_alias_cycles(&mut self.types.items);
         box_recursion(&mut self.types.items);
 
         let mut out = HEADER.to_string();
@@ -283,7 +342,7 @@ impl Generator<'_> {
         }
         if !schema.values.is_empty() || schema.constant.is_some() {
             return Ok(match schema.types.as_slice() {
-                [only] => Ty::scalar(only),
+                [only] => Ty::scalar(only, schema.format.as_deref()),
                 _ => Ty::Any,
             });
         }
@@ -314,7 +373,7 @@ impl Generator<'_> {
                 Some(values) => self.ty(values, owner, field)?,
                 None => Ty::Any,
             })),
-            Some(scalar) => Ty::scalar(scalar),
+            Some(scalar) => Ty::scalar(scalar, schema.format.as_deref()),
         })
     }
 
@@ -337,9 +396,14 @@ impl Generator<'_> {
         let (expr, zero) = match (ty, value) {
             (_, Value::Null) => return None,
             (Ty::String, Value::String(s)) => (format!("{s:?}.to_string()"), s.is_empty()),
-            (Ty::Int, Value::Number(n)) => {
-                let n = n.as_i64()?;
-                (n.to_string(), n == 0)
+            (Ty::Int(name), Value::Number(n)) => {
+                let literal = n.to_string();
+                let integer = INTEGERS.iter().find(|integer| integer.name == *name)?;
+                if !(integer.fits)(&literal) {
+                    return None;
+                }
+                let zero = literal == "0";
+                (literal, zero)
             }
             (Ty::Float, Value::Number(n)) => {
                 let n = n.as_f64()?;
@@ -388,40 +452,77 @@ fn enum_variants(name: &str, schema: &Schema) -> Result<Vec<(String, String)>, E
     Ok(variants)
 }
 
+fn reaches(edges: &BTreeMap<String, Vec<String>>, from: &str, to: &str) -> bool {
+    let mut seen = BTreeSet::new();
+    let mut stack = vec![from];
+    while let Some(name) = stack.pop() {
+        if name == to {
+            return true;
+        }
+        if seen.insert(name) {
+            stack.extend(edges.get(name).into_iter().flatten().map(String::as_str));
+        }
+    }
+    false
+}
+
+fn wrap_alias_cycles(items: &mut [Item]) {
+    let mut mentions: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for item in items.iter() {
+        if let Item::Alias { name, ty, .. } = item {
+            mentions.insert(name.clone(), ty.named().map(str::to_string).into_iter().collect());
+        }
+    }
+    for item in items.iter_mut() {
+        if let Item::Alias { name, doc, ty } = item
+            && mentions[name.as_str()]
+                .iter()
+                .any(|next| reaches(&mentions, next, name))
+        {
+            *item = Item::Newtype {
+                name: std::mem::take(name),
+                doc: std::mem::take(doc),
+                ty: ty.clone(),
+            };
+        }
+    }
+}
+
+fn inline_name(ty: &mut Ty) -> Option<String> {
+    match ty.inline_mut() {
+        Some(Ty::Named(held)) => Some(held.clone()),
+        _ => None,
+    }
+}
+
 /// Boxes the fields that would make a struct contain itself.
 fn box_recursion(items: &mut [Item]) {
     let mut holds: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for item in items.iter_mut() {
-        if let Item::Struct { name, fields, .. } = item {
-            let inline = fields.iter_mut().filter_map(|field| match field.ty.inline_mut() {
-                Some(Ty::Named(held)) => Some(held.clone()),
-                _ => None,
-            });
-            holds.insert(name.clone(), inline.collect());
+        match item {
+            Item::Struct { name, fields, .. } => {
+                let inline = fields.iter_mut().filter_map(|field| inline_name(&mut field.ty));
+                holds.insert(name.clone(), inline.collect());
+            }
+            Item::Alias { name, ty, .. } | Item::Newtype { name, ty, .. } => {
+                holds.insert(name.clone(), inline_name(ty).into_iter().collect());
+            }
+            Item::Message { .. } | Item::Enum { .. } => {}
         }
     }
-    let reaches = |from: &str, to: &str| {
-        let mut seen = BTreeSet::new();
-        let mut stack = vec![from.to_string()];
-        while let Some(name) = stack.pop() {
-            if name == to {
-                return true;
-            }
-            if seen.insert(name.clone()) {
-                stack.extend(holds.get(&name).into_iter().flatten().cloned());
-            }
-        }
-        false
-    };
     for item in items.iter_mut() {
-        let Item::Struct { name, fields, .. } = item else {
-            continue;
+        let (name, types): (&str, Vec<&mut Ty>) = match item {
+            Item::Struct { name, fields, .. } => {
+                (name, fields.iter_mut().map(|field| &mut field.ty).collect())
+            }
+            Item::Newtype { name, ty, .. } => (name, vec![ty]),
+            _ => continue,
         };
-        for field in fields {
-            if let Some(held) = field.ty.inline_mut()
+        for ty in types {
+            if let Some(held) = ty.inline_mut()
                 && let Ty::Named(target) = held
                 && holds.contains_key(target.as_str())
-                && reaches(target, name)
+                && reaches(&holds, target, name)
             {
                 *held = Ty::Boxed(Box::new(held.clone()));
             }
@@ -457,7 +558,7 @@ fn render(out: &mut String, item: &Item) {
         }
         Item::Struct { name, doc, fields } => {
             doc_comment(out, doc, "");
-            out.push_str("#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]\n");
+            out.push_str(DATA_DERIVES);
             let _ = writeln!(out, "pub struct {name} {{");
             for field in fields {
                 doc_comment(out, &field.doc, "    ");
@@ -494,6 +595,11 @@ fn render(out: &mut String, item: &Item) {
         Item::Alias { name, doc, ty } => {
             doc_comment(out, doc, "");
             let _ = writeln!(out, "pub type {name} = {};", ty.render());
+        }
+        Item::Newtype { name, doc, ty } => {
+            doc_comment(out, doc, "");
+            out.push_str(DATA_DERIVES);
+            let _ = writeln!(out, "pub struct {name}(pub {});", ty.render());
         }
     }
 }

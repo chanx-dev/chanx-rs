@@ -96,6 +96,7 @@ pub(crate) struct Schema {
     pub reference: Option<String>,
     #[serde(rename = "type", default, deserialize_with = "type_list")]
     pub types: Vec<String>,
+    pub format: Option<String>,
     pub description: Option<String>,
     /// In the document's order, which becomes the field order.
     #[serde(default, deserialize_with = "ordered")]

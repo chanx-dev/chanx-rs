@@ -1,0 +1,74 @@
+{
+  "asyncapi": "3.0.0",
+  "info": {"title": "Edges", "version": "1"},
+  "channels": {
+    "relay_gauge_topic": {"address": "/ws/relay", "title": "relay_gauge_topic",
+      "x-topic": {"name": "gauge_topic", "pattern": "gauge:{name}", "parameters": ["name"]},
+      "messages": {
+        "measure_message": {"$ref": "#/components/messages/measure_message"},
+        "measured_message": {"$ref": "#/components/messages/measured_message"}}},
+    "relay_alarm_topic": {"address": "/ws/relay", "title": "relay_alarm_topic",
+      "x-topic": {"name": "alarm_topic", "pattern": "alarm", "parameters": []},
+      "messages": {"measured_message": {"$ref": "#/components/messages/measured_message"}}}
+  },
+  "operations": {
+    "handle_measure": {"action": "receive", "channel": {"$ref": "#/channels/relay_gauge_topic"},
+      "description": "", "summary": "",
+      "messages": [{"$ref": "#/channels/relay_gauge_topic/messages/measure_message"}],
+      "reply": {"channel": {"$ref": "#/channels/relay_gauge_topic"},
+        "messages": [{"$ref": "#/channels/relay_gauge_topic/messages/measured_message"}]}},
+    "handle_passthrough_measured_message": {"action": "send", "channel": {"$ref": "#/channels/relay_alarm_topic"},
+      "description": "Passthrough handler for MeasuredMessage", "summary": "",
+      "messages": [{"$ref": "#/channels/relay_alarm_topic/messages/measured_message"}]}
+  },
+  "components": {
+    "messages": {
+      "measure_message": {"payload": {"$ref": "#/components/schemas/MeasureMessage"}},
+      "measured_message": {"payload": {"$ref": "#/components/schemas/MeasuredMessage"}}
+    },
+    "schemas": {
+      "MeasureMessage": {"type": "object", "required": ["payload"], "properties": {
+        "action": {"const": "measure", "default": "measure", "type": "string"},
+        "payload": {"$ref": "#/components/schemas/Sizes"}}},
+      "MeasuredMessage": {"type": "object", "required": ["payload"], "properties": {
+        "action": {"const": "measured", "default": "measured", "type": "string"},
+        "payload": {"$ref": "#/components/schemas/Sizes"}}},
+      "Sizes": {"type": "object",
+        "required": ["byte", "short", "word", "long", "size", "tiny", "small", "int", "big", "offset", "plain", "forest"],
+        "properties": {
+          "byte": {"type": "integer", "format": "uint8", "minimum": 0, "maximum": 255},
+          "short": {"type": "integer", "format": "uint16", "minimum": 0, "maximum": 65535},
+          "word": {"type": "integer", "format": "uint32", "minimum": 0},
+          "long": {"type": "integer", "format": "uint64", "minimum": 0},
+          "size": {"type": "integer", "format": "uint", "minimum": 0},
+          "tiny": {"type": "integer", "format": "int8", "minimum": -128, "maximum": 127},
+          "small": {"type": "integer", "format": "int16", "minimum": -32768, "maximum": 32767},
+          "int": {"type": "integer", "format": "int32"},
+          "big": {"type": "integer", "format": "int64"},
+          "offset": {"type": "integer", "format": "int"},
+          "plain": {"type": "integer"},
+          "maybe": {"anyOf": [{"type": "integer", "format": "uint64", "minimum": 0}, {"type": "null"}], "default": null},
+          "forest": {"$ref": "#/components/schemas/Forest"}}},
+      "Defaults": {"type": "object", "properties": {
+        "retries": {"type": "integer", "format": "uint8", "default": 3},
+        "none": {"type": "integer", "format": "uint32", "default": 0},
+        "limit": {"type": "integer", "format": "uint64", "default": 18446744073709551615},
+        "overflow": {"type": "integer", "format": "uint8", "default": 300},
+        "later": {"type": ["integer", "null"], "format": "uint64", "minimum": 0},
+        "huge": {"type": "integer", "format": "uint128", "minimum": 0},
+        "wide": {"type": "integer", "format": "int128"},
+        "unknown": {"type": "integer", "format": "bigint"},
+        "port": {"enum": [80, 443], "type": "integer", "format": "uint16"}}},
+      "Forest": {"type": "array", "items": {"$ref": "#/components/schemas/Forest"}},
+      "Index": {"description": "Names to nested indexes.", "type": "object",
+        "additionalProperties": {"$ref": "#/components/schemas/Index"}},
+      "Ring": {"$ref": "#/components/schemas/Chain"},
+      "Chain": {"type": "array", "items": {"$ref": "#/components/schemas/Ring"}},
+      "Left": {"$ref": "#/components/schemas/Right"},
+      "Right": {"$ref": "#/components/schemas/Left"},
+      "Me": {"$ref": "#/components/schemas/Node"},
+      "Node": {"type": "object", "properties": {"me": {"$ref": "#/components/schemas/Me"}}},
+      "Flat": {"type": "array", "items": {"$ref": "#/components/schemas/Node"}}
+    }
+  }
+}

@@ -3,6 +3,7 @@
 use chanx_codegen::{Options, generate};
 
 const KINDS: &str = include_str!("fixtures/kinds.json");
+const EDGES: &str = include_str!("fixtures/edges.json");
 
 fn files(document: &str) -> std::collections::BTreeMap<String, String> {
     generate(document, &Options::default()).unwrap()
@@ -85,6 +86,60 @@ fn channels() {
     assert!(
         !channels.contains("KindsFeedTopicToServer"),
         "a topic without inbound messages can send"
+    );
+}
+
+#[test]
+fn edges() {
+    let all = files(EDGES);
+    contains(
+        &all["channels.rs"],
+        &[
+            // No channel is at /ws/relay: the client is named after the topics' host.
+            "pub struct RelayClient {",
+            "pub const ADDRESS: &'static str = \"/ws/relay\";",
+            "pub enum RelayIncoming { Authentication(",
+            "pub fn alarm_topic(&self) -> RelayAlarmTopic",
+            "pub fn gauge_topic(&self, name: impl std::fmt::Display) -> RelayGaugeTopic",
+            "self.client.topic(format!(\"gauge:{name}\"))",
+            "impl RelayGaugeTopicToServer for MeasureMessage {}",
+            "pub async fn request_measure(&self, message: MeasureMessage) -> chanx_client::Result<MeasuredMessage>",
+        ],
+    );
+    assert!(!all["channels.rs"].contains("TopicClient"));
+    contains(
+        &all["messages.rs"],
+        &[
+            "pub byte: u8,",
+            "pub short: u16,",
+            "pub word: u32,",
+            "pub long: u64,",
+            "pub size: u64,",
+            "pub tiny: i8,",
+            "pub small: i16,",
+            "pub int: i32,",
+            "pub big: i64,",
+            "pub offset: i64,",
+            "pub plain: i64,",
+            "pub maybe: Option<u64>,",
+            "fn default_defaults_retries() -> u8 { 3 }",
+            "#[serde(default)] pub none: u32,",
+            "fn default_defaults_limit() -> u64 { 18446744073709551615 }",
+            "pub overflow: Option<u8>,",
+            "pub huge: Option<u128>,",
+            "pub wide: Option<i128>,",
+            "pub unknown: Option<i64>,",
+            "pub port: Option<u16>,",
+            "pub struct Forest(pub Vec<Forest>);",
+            "/// Names to nested indexes.\n#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]\npub struct Index(pub std::collections::BTreeMap<String, Index>);",
+            "pub struct Ring(pub Chain);",
+            "pub struct Chain(pub Vec<Ring>);",
+            "pub struct Left(pub Box<Right>);",
+            "pub struct Right(pub Box<Left>);",
+            "pub type Me = Node;",
+            "pub me: Option<Box<Me>>,",
+            "pub type Flat = Vec<Node>;",
+        ],
     );
 }
 

@@ -6,7 +6,7 @@ use std::fmt::Write;
 use chanx_protocol::path_params;
 use serde_json::Value;
 
-use crate::document::Ref;
+use crate::document::{Channel, Ref};
 use crate::naming::{method_name, param_name, type_name};
 use crate::{Error, Generator, HEADER, fail};
 
@@ -56,6 +56,25 @@ const CLIENT_METHODS: &[&str] = &[
     "receive",
     "receive_frame",
 ];
+
+fn title<'a>(key: &'a str, channel: &'a Channel) -> &'a str {
+    if channel.title.is_empty() {
+        key
+    } else {
+        &channel.title
+    }
+}
+
+/// The consumer hosting a topic channel when it has no channel of its own:
+/// chanx titles the topic's channel `{host}_{topic}`, and lists no channel
+/// for a consumer without handlers.
+fn bare_host<'a>(key: &'a str, channel: &'a Channel) -> Option<&'a str> {
+    let topic = channel.topic.as_ref()?;
+    let host = title(key, channel)
+        .strip_suffix(topic.name.as_str())?
+        .strip_suffix('_')?;
+    (!host.is_empty()).then_some(host)
+}
 
 fn push_new(list: &mut Vec<String>, name: &str) {
     if !name.is_empty() && !list.iter().any(|have| have == name) {
@@ -125,22 +144,25 @@ impl Generator<'_> {
             .filter(|(_, channel)| channel.topic.is_none())
             .map(|(key, channel)| (channel.address.as_str(), key.as_str()))
             .collect();
-        // A topic on a plain channel's address is multiplexed over it; one
-        // with an address of its own is a dedicated route.
+        let bare: BTreeMap<&str, &str> = doc
+            .channels
+            .iter()
+            .filter(|(_, channel)| !plain.contains_key(channel.address.as_str()))
+            .filter_map(|(key, channel)| Some((channel.address.as_str(), bare_host(key, channel)?)))
+            .collect();
+        // A topic on a plain channel's address or under a bare host is
+        // multiplexed over that connection; any other is a dedicated route.
         let host = |key: &str| {
             let channel = &doc.channels[key];
+            let address = channel.address.as_str();
             plain
-                .get(channel.address.as_str())
+                .get(address)
+                .or_else(|| bare.get(address))
                 .copied()
                 .filter(|_| channel.topic.is_some())
         };
         let named = |key: &str| {
-            let channel = &doc.channels[key];
-            let name = type_name(if channel.title.is_empty() {
-                key
-            } else {
-                &channel.title
-            });
+            let name = type_name(title(key, &doc.channels[key]));
             (name, flows.get(key).cloned().unwrap_or_default())
         };
         let mut conns: Vec<Conn> = Vec::new();
@@ -156,6 +178,15 @@ impl Generator<'_> {
                 });
             }
         }
+        for (address, host) in &bare {
+            conns.push(Conn {
+                key: host.to_string(),
+                name: type_name(host),
+                address: address.to_string(),
+                flow: Flow::default(),
+                topics: Vec::new(),
+            });
+        }
         for (key, channel) in &doc.channels {
             let (Some(host), Some(topic)) = (host(key), &channel.topic) else {
                 continue;
@@ -169,7 +200,8 @@ impl Generator<'_> {
                 pattern: topic.pattern.clone(),
                 flow,
             };
-            if let Some(conn) = conns.iter_mut().find(|conn| conn.key == host) {
+            let hosting = |conn: &&mut Conn| conn.key == host && conn.address == channel.address;
+            if let Some(conn) = conns.iter_mut().find(hosting) {
                 conn.topics.push(handle);
             }
         }

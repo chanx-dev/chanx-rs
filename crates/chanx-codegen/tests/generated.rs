@@ -24,12 +24,13 @@ fn root() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
 }
 
-fn fixtures() -> [(&'static str, PathBuf); 4] {
+fn fixtures() -> [(&'static str, PathBuf); 5] {
     [
         ("twin", root().join("../../testdata/asyncapi/twin_python.json")),
         ("sandbox", root().join("tests/fixtures/sandbox_python.json")),
         ("django", root().join("tests/fixtures/django_python.json")),
         ("kinds", root().join("tests/fixtures/kinds.json")),
+        ("edges", root().join("tests/fixtures/edges.json")),
     ]
 }
 
