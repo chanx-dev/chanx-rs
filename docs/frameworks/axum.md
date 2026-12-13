@@ -114,7 +114,8 @@ The docs are at <http://127.0.0.1:8000/asyncapi>.
 
 `chanx_axum::router(&engine)` returns a `Router` with one GET route per route mounted on
 the engine at that moment. Mount your consumers on the engine first, then build the
-router. Merge it into your app or nest it under a prefix.
+router. Merge it into your app or nest it under a prefix: `chanx::Request::path` is the
+full path either way.
 
 The router is generic over the state, so it merges into a `Router<S>` of any state type.
 

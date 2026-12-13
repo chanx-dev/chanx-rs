@@ -30,7 +30,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use axum::Router;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{ConnectInfo, RawPathParams, Request as HttpRequest};
+use axum::extract::{ConnectInfo, OriginalUri, RawPathParams, Request as HttpRequest};
 use axum::http::{StatusCode, header};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
@@ -73,6 +73,10 @@ async fn upgrade(
     let (parts, _) = request.into_parts();
     let params: Params = params.iter().collect();
     let mut request = Request::from_parts(&parts, params);
+    // Under `nest`, axum hands the handler the path without the prefix.
+    if let Some(OriginalUri(uri)) = parts.extensions.get::<OriginalUri>() {
+        request.path = uri.path().to_string();
+    }
     if let Some(ConnectInfo(addr)) = parts.extensions.get::<ConnectInfo<SocketAddr>>() {
         request.client_ip = Some(addr.ip().to_string());
     }
