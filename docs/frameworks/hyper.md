@@ -8,8 +8,8 @@ AsyncAPI docs, and 404 for everything else. It speaks HTTP/1 only.
 
 ```toml
 [dependencies]
-chanx = "0.1"
-chanx-hyper = "0.1"
+chanx = "2"
+chanx-hyper = "2"
 tokio = { version = "1", features = ["full"] }
 ```
 

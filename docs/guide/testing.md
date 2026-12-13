@@ -11,7 +11,7 @@ Turn on the `testing` feature for tests:
 
 ```toml
 [dev-dependencies]
-chanx = { version = "0.1", features = ["testing"] }
+chanx = { version = "2", features = ["testing"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```

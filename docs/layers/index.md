@@ -54,7 +54,7 @@ The layers are re-exported as `chanx::layers`. The Redis layers need the `redis`
 
 ```toml
 [dependencies]
-chanx = { version = "0.1", features = ["redis"] }
+chanx = { version = "2", features = ["redis"] }
 ```
 
 ## Use several layers
@@ -165,7 +165,7 @@ replicas, or in a worker that only pushes:
 
 ```toml
 [dependencies]
-chanx-layers = { version = "0.1", features = ["redis"] }
+chanx-layers = { version = "2", features = ["redis"] }
 serde_json = "1"
 tokio = { version = "1", features = ["full"] }
 ```

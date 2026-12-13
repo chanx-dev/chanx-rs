@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 (unreleased)
+## 2.0.0 (2026-12-14)
 
 The first stable release. The major version is the chanx contract's, shared with Python
 chanx, chanx-go and chanx-js: 2.x speaks the chanx 2 protocol.

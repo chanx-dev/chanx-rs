@@ -58,8 +58,8 @@ From that you get:
 
 ```toml
 [dependencies]
-chanx = "0.1"
-chanx-axum = "0.1"            # or chanx-actix, chanx-warp, chanx-poem, chanx-salvo, chanx-rocket, chanx-hyper
+chanx = "2"
+chanx-axum = "2"            # or chanx-actix, chanx-warp, chanx-poem, chanx-salvo, chanx-rocket, chanx-hyper
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["full"] }
@@ -173,7 +173,7 @@ let layer = RedisPubSubLayer::new(options).await?;
 let engine = Engine::builder().layer(Arc::new(layer)).build();
 ```
 
-Enable it with `chanx = { version = "0.1", features = ["redis"] }`. A worker or an HTTP
+Enable it with `chanx = { version = "2", features = ["redis"] }`. A worker or an HTTP
 handler pushes to sockets through `engine.publisher()` or a `Publisher` built from the
 layers alone.
 

@@ -8,8 +8,8 @@ WebSocket handshake as to any request.
 
 ```toml
 [dependencies]
-chanx = "0.1"
-chanx-axum = "0.1"
+chanx = "2"
+chanx-axum = "2"
 axum = { version = "0.8", features = ["ws"] }
 tokio = { version = "1", features = ["full"] }
 ```

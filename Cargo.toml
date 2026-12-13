@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "examples/*"]
 
 [workspace.package]
-version = "0.1.0"
+version = "2.0.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"
@@ -12,12 +12,12 @@ homepage = "https://chanx.dev"
 authors = ["Huy Nguyen"]
 
 [workspace.dependencies]
-chanx-protocol = { path = "crates/chanx-protocol", version = "0.1.0" }
-chanx-layers = { path = "crates/chanx-layers", version = "0.1.0" }
-chanx-macros = { path = "crates/chanx-macros", version = "0.1.0" }
-chanx = { path = "crates/chanx", version = "0.1.0" }
-chanx-axum = { path = "crates/chanx-axum", version = "0.1.0" }
-chanx-client = { path = "crates/chanx-client", version = "0.1.0" }
+chanx-protocol = { path = "crates/chanx-protocol", version = "2.0.0" }
+chanx-layers = { path = "crates/chanx-layers", version = "2.0.0" }
+chanx-macros = { path = "crates/chanx-macros", version = "2.0.0" }
+chanx = { path = "crates/chanx", version = "2.0.0" }
+chanx-axum = { path = "crates/chanx-axum", version = "2.0.0" }
+chanx-client = { path = "crates/chanx-client", version = "2.0.0" }
 
 async-trait = "0.1"
 futures-util = { version = "0.3", default-features = false, features = ["std", "sink"] }

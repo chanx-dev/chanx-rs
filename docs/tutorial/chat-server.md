@@ -21,15 +21,15 @@ Put these dependencies in `Cargo.toml`:
 
 ```toml
 [dependencies]
-chanx = "0.1"
-chanx-axum = "0.1"
+chanx = "2"
+chanx-axum = "2"
 axum = { version = "0.8", features = ["ws"] }
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["full"] }
 
 [dev-dependencies]
-chanx = { version = "0.1", features = ["testing"] }
+chanx = { version = "2", features = ["testing"] }
 serde_json = "1"
 ```
 

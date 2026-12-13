@@ -8,8 +8,8 @@ other filter: under a prefix, next to other routes, behind `or`.
 
 ```toml
 [dependencies]
-chanx = "0.1"
-chanx-warp = "0.1"
+chanx = "2"
+chanx-warp = "2"
 warp = { version = "0.4", features = ["server", "websocket"] }
 tokio = { version = "1", features = ["full"] }
 ```
