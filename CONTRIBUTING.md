@@ -7,9 +7,10 @@ Thanks for helping. The short version:
 2. `cargo test --workspace --all-features` must pass, and
    `cargo clippy --workspace --all-targets --all-features -- -D warnings` and
    `cargo fmt --all --check` must be clean.
-3. A change to anything visible on the wire needs a parity check: run `interop/run.sh`
-   (it needs [uv](https://docs.astral.sh/uv/)) and add a step to `interop/twin/diff.py`
-   when the behaviour is new. An intended difference from Python goes in
+3. A change to anything visible on the wire needs a parity check: run
+   `CHANX_RS=/path/to/chanx-rs ./run.sh rs` in
+   [chanx-interop](https://github.com/chanx-dev/chanx-interop) and add a step to its
+   `twin/diff.py` when the behaviour is new. An intended difference from Python goes in
    `docs/reference/differences.md`.
 4. A new framework adapter is its own crate and passes `chanx-adapter-tests` unchanged.
 

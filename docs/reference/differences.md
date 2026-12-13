@@ -1,8 +1,8 @@
 # Differences from Python and Go
 
 chanx-rs matches Python chanx on the wire, and a test pins each behaviour: a vector
-recorded from Python, a frame asserted in `examples/twin/tests`, or a step of
-`interop/twin/diff.py`. These are the places it differs, each on purpose.
+recorded from Python, a frame asserted in `examples/twin/tests`, or a step of the
+differential test in [chanx-interop](https://github.com/chanx-dev/chanx-interop). These are the places it differs, each on purpose.
 
 ## On the wire
 
@@ -18,7 +18,7 @@ recorded from Python, a frame asserted in `examples/twin/tests`, or a step of
 | An `authorize` hook that fails | no answer | an `unauthorized` error, as when it returns false |
 | Binary values on a msgpack layer | `bytes` | a list of integers: layer messages are JSON values |
 
-`interop/twin/known_differences.json` holds the first row with both servers' exact
+`twin/known_differences.json` in chanx-interop holds the first row with both servers' exact
 answers, and the differential test asserts them.
 
 ## Behaviour

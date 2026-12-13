@@ -179,11 +179,11 @@ layers alone.
 
 ## Parity with the other implementations
 
-Parity is tested, not assumed. `interop/run.sh` plays one scenario against the same app
-written on Python chanx and on chanx-rs and diffs every frame, exchanges messages with
-the Python Redis layers in both directions (msgpack, JSON, Fernet, one and two shards),
-and runs a Python and a Rust server on one Redis with traffic crossing both ways. The one
-intended difference: payloads are validated strictly, so `"3"` is not accepted where an
+Parity is tested, not assumed. [chanx-interop](https://github.com/chanx-dev/chanx-interop) plays one
+scenario against the same app written on Python chanx and on every other implementation
+and diffs every frame, exchanges messages with the Python Redis layers in both directions
+(msgpack, JSON, Fernet, one and two shards), and runs servers of two implementations on
+one Redis with traffic crossing both ways. The main intended difference: payloads are validated strictly, so `"3"` is not accepted where an
 integer is expected. See [docs/reference/differences.md](docs/reference/differences.md).
 
 ## Development
@@ -191,8 +191,10 @@ integer is expected. See [docs/reference/differences.md](docs/reference/differen
 ```bash
 docker compose up -d          # Redis on 6395 and 6396
 cargo test --workspace --all-features
-interop/run.sh                # needs uv
 ```
+
+To check a checkout against Python and the other implementations, run
+`CHANX_RS=/path/to/chanx-rs ./run.sh rs` in chanx-interop.
 
 See [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 

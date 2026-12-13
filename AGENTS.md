@@ -16,8 +16,7 @@ tests against Python.
 | `crates/chanx` | Messages, consumer and topic builders, engine, connection runtime, dispatch, publisher, schema validation, AsyncAPI, testing |
 | `crates/chanx-{axum,actix,warp,poem,salvo,rocket,hyper}` | Framework adapters; each passes `crates/chanx-adapter-tests` |
 | `crates/chanx-client`, `crates/chanx-codegen` | Typed client and its generator |
-| `examples/` | `sandbox` (demo app), `twin` and `layerpeer` (driven by `interop/`) |
-| `interop/` | The app of `examples/twin` on Python chanx, and the scripts diffing both |
+| `examples/` | `sandbox` (demo app), `twin` (the chanx-interop app, with its scenario asserted in process), `bench` |
 | `testdata/` | Golden vectors recorded from Python chanx |
 
 ## Commands
@@ -27,14 +26,15 @@ docker compose up -d                                   # Redis on 6395 and 6396 
 cargo test --workspace --all-features
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo fmt --all
-interop/run.sh                                         # every check against Python (needs uv)
+CHANX_RS=$PWD ../chanx-interop/run.sh rs               # every check against Python (a chanx-interop checkout, needs uv)
 ```
 
 ## Rules
 
 - **Parity is tested, not assumed.** A behaviour visible on the wire must match Python
   chanx: pin it with a vector recorded from Python, a frame asserted in
-  `examples/twin/tests`, or a step in `interop/twin/diff.py`. When Rust differs on
+  `examples/twin/tests`, or a step in `twin/diff.py` of
+  [chanx-interop](https://github.com/chanx-dev/chanx-interop). When Rust differs on
   purpose, list it in `docs/reference/differences.md`.
 - **Layers never depend on chanx.**
 - **Macros only generate builder calls.** Anything a macro can express must be possible

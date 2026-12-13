@@ -1,4 +1,4 @@
-# Two Redis servers for the layer tests and interop (the shard ring needs two).
+# Two Redis servers for the layer tests (the shard ring needs two).
 # Own project and ports, so nothing else on the machine is touched.
 name: chanx-rs
 services:

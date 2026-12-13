@@ -375,8 +375,8 @@ For this to work beyond the layer, both sides must agree on the names:
   [protocol reference](../reference/protocol.md#layer-messages). They are never
   camelized.
 
-The repository tests this against Python: `interop/run.sh` exchanges messages with the
-pub/sub and queue layers of channels_redis and fast-channels in both directions, with
+This is tested against Python: [chanx-interop](https://github.com/chanx-dev/chanx-interop)
+exchanges messages with the pub/sub and queue layers of channels_redis and fast-channels in both directions, with
 msgpack, JSON and encryption, on one and two shards.
 
 ## What happens when Redis goes away
