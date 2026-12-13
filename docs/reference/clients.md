@@ -163,7 +163,7 @@ last one is dropped.
 `R` can be a message type, `chanx_client::Frame` to keep the envelope, or an enum that
 implements `chanx_client::Decode` for a request with several possible replies.
 
-A received `Frame` has `action()`, `payload()`, `reference()`, `topic()`, `seq()` and
+A received `Frame` has `action()`, `payload()`, `ref_id()`, `topic()`, `seq()` and
 `version()`. `is::<M>()` tells whether it carries the message `M`, and `decode::<T>()`
 turns it into one.
 

@@ -71,7 +71,7 @@ impl Routes {
     }
 
     fn deliver(&mut self, mut frame: Frame) {
-        if let Some(reference) = frame.reference() {
+        if let Some(reference) = frame.ref_id() {
             if let Some(topic) = self.unattended.remove(reference) {
                 if frame.action() != ACTION_ERROR {
                     return;

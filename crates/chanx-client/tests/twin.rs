@@ -70,7 +70,7 @@ async fn requests_resolve_with_the_frame_echoing_their_ref() {
         (
             frame.action(),
             frame.payload(),
-            frame.reference(),
+            frame.ref_id(),
             frame.version(),
             frame.topic(),
             frame.seq()
@@ -89,7 +89,7 @@ async fn requests_resolve_with_the_frame_echoing_their_ref() {
     // Without a ref the reply is an ordinary pushed frame.
     client.send(PingMessage).await.unwrap();
     let pushed = client.receive().await.unwrap();
-    assert!(pushed.is::<PongMessage>() && pushed.reference().is_none() && pushed.version().is_none());
+    assert!(pushed.is::<PongMessage>() && pushed.ref_id().is_none() && pushed.version().is_none());
 }
 
 #[tokio::test]
@@ -461,9 +461,9 @@ async fn cancelled_calls_lose_nothing() {
         () = std::future::ready(()) => {}
     }
     let frame: Frame = client.request(PingMessage).await.unwrap();
-    assert_eq!(frame.reference(), Some("2"));
+    assert_eq!(frame.ref_id(), Some("2"));
     let orphan = client.receive().await.unwrap();
-    assert_eq!((orphan.action(), orphan.reference()), ("pong", Some("1")));
+    assert_eq!((orphan.action(), orphan.ref_id()), ("pong", Some("1")));
 }
 
 #[tokio::test]
@@ -479,7 +479,7 @@ async fn a_request_times_out_and_its_late_reply_is_pushed() {
     assert!(matches!(err, Error::Timeout(waited) if waited == limit), "{err}");
     assert_eq!(err.to_string(), "chanx: no reply within 50ms");
     let late = client.receive().await.unwrap();
-    assert_eq!((late.action(), late.reference()), ("pong", Some("1")));
+    assert_eq!((late.action(), late.ref_id()), ("pong", Some("1")));
 
     // A limit long enough changes nothing, and without one the request waits.
     let _: PongMessage = client
@@ -507,7 +507,7 @@ async fn the_builder_sets_a_timeout_for_every_request() {
         .request_timeout(PingMessage, support::SLOW * 10)
         .await
         .unwrap();
-    assert_eq!(client.receive().await.unwrap().reference(), Some("1"));
+    assert_eq!(client.receive().await.unwrap().ref_id(), Some("1"));
 
     // In a topic too, and for its subscribe: this route hosts no topic, so
     // the server answers both at once and neither times out.

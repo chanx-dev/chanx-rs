@@ -438,7 +438,7 @@ async fn a_request_in_flight_fails_and_is_not_sent_again() {
     reaches(&mut states, ConnectionState::Open).await;
 
     let frame: Frame = client.request(PingMessage).await.unwrap();
-    assert_eq!(frame.reference(), Some("2"));
+    assert_eq!(frame.ref_id(), Some("2"));
     // Had the first ping been sent again, its pong would be here by now.
     quiet(&client).await;
 }
@@ -485,7 +485,7 @@ async fn frames_sent_while_reconnecting_wait_for_the_connection() {
     greeted(&client).await;
     // The request that timed out was queued too: its reply has no taker.
     let late = client.receive().await.unwrap();
-    assert!(late.is::<PongMessage>() && late.reference().is_some());
+    assert!(late.is::<PongMessage>() && late.ref_id().is_some());
     quiet(&client).await;
 }
 

@@ -37,6 +37,8 @@ Changed:
 
 - `chanx_client::Error::Connect` holds a `ConnectError` and no longer the WebSocket
   library's error type, which stays reachable as its source.
+- `chanx_client::Frame::reference()` is `ref_id()`, the name `Context` and the test
+  client's frames already use.
 - `TransportError::TooBig`, returned by `TransportError::read`, tells the engine a frame
   went over the limit. `Params::percent_decoded` decodes raw path parameters.
 - The option structs (`InMemoryOptions`, `RedisPubSubOptions`, `RedisQueueOptions`,

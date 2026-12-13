@@ -48,7 +48,7 @@ impl Frame {
     }
 
     /// The `ref` of the request this frame answers.
-    pub fn reference(&self) -> Option<&str> {
+    pub fn ref_id(&self) -> Option<&str> {
         self.reference.as_deref()
     }
 
@@ -169,14 +169,14 @@ mod tests {
                 frame.payload(),
                 frame.version(),
                 frame.topic(),
-                frame.reference(),
+                frame.ref_id(),
                 frame.seq()
             ),
             ("x", &json!([1]), Some(1), Some("t"), Some("r"), Some(7))
         );
         let bare = Frame::parse(r#"{"action":"x"}"#).unwrap();
         assert_eq!(
-            (bare.payload(), bare.reference(), bare.seq()),
+            (bare.payload(), bare.ref_id(), bare.seq()),
             (&Value::Null, None, None)
         );
         assert!(Frame::parse("[1]").is_none() && Frame::parse("nope").is_none());
