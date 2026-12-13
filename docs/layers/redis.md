@@ -387,7 +387,8 @@ command connects again.
 On the pub/sub layer, a shard whose subscription connection is lost reconnects with a
 backoff between 50 ms and 2 seconds, and subscribes again to its channels and groups.
 `on_reconnect` is called once that is done. Messages published while the connection was
-down are lost to this process.
+down are lost to this process. The connection is pinged every 15 seconds, so a server
+that stopped answering without closing it is noticed and replaced the same way.
 
 Joining a group, and creating a connection's channel, return once Redis has acknowledged
 the subscription. A message published right after a join is therefore not lost. When

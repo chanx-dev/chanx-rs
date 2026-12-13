@@ -19,8 +19,13 @@ use crate::{LayerError, Result};
 
 const MIN_BACKOFF: Duration = Duration::from_millis(50);
 const MAX_BACKOFF: Duration = Duration::from_secs(2);
+/// How long the subscription connection stays silent before it is pinged.
+const KEEPALIVE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 15 });
 
 type Ack = std::result::Result<(), String>;
+
+/// A subscription Redis has not acknowledged yet.
+pub(super) struct Pending(oneshot::Receiver<Ack>);
 
 struct Subscription {
     /// Tells this subscription from an earlier one of the same name.
@@ -88,6 +93,26 @@ impl Sink {
                 let mut commands = redis::pipe();
                 commands.cmd("SUNSUBSCRIBE").arg(&name).cmd("PING");
                 connection.req_packed_commands(&commands, 0, 1).await.map(drop)
+            }
+        }
+    }
+
+    /// Pings until the server stops answering. A peer that vanished without
+    /// closing the connection (a dropped route, a frozen server) never ends
+    /// the stream of messages, so nothing else would notice.
+    async fn unanswered(mut self) -> String {
+        loop {
+            sleep(KEEPALIVE).await;
+            let ping = async {
+                match &mut self {
+                    Self::Channels(sink) => sink.ping::<Value>().await,
+                    Self::ShardChannels(connection) => redis::cmd("PING").query_async(connection).await,
+                }
+            };
+            match timeout(RESPONSE_TIMEOUT, ping).await {
+                Ok(Ok(_)) => {}
+                Ok(Err(error)) => return error.to_string(),
+                Err(_) => return format!("no answer to PING within {RESPONSE_TIMEOUT:?}"),
             }
         }
     }
@@ -190,43 +215,52 @@ impl Shard {
         Ok((Sink::ShardChannels(connection), Incoming::ShardChannels(pushes)))
     }
 
+    /// Registers the subscription and returns what [`acknowledged`] waits on,
+    /// None when Redis acknowledged it already. It never waits, so the layer
+    /// calls it under its own lock, in one step with the membership change.
+    ///
+    /// [`acknowledged`]: Self::acknowledged
+    pub(super) fn subscribe(self: &Arc<Self>, inner: &Arc<Inner>, name: &str) -> Result<Option<Pending>> {
+        let mut state = lock(&self.state);
+        // Checked under the lock: close cannot run between this and the loop's start.
+        if inner.closed.is_closed() {
+            return Err(LayerError::Closed);
+        }
+        if state.subs.get(name).is_some_and(|sub| sub.acked) {
+            return Ok(None);
+        }
+        let (waiter, acked) = oneshot::channel();
+        if let Some(sub) = state.subs.get_mut(name) {
+            sub.waiters.push(waiter);
+        } else {
+            let id = state.next_id;
+            state.next_id += 1;
+            let sub = Subscription {
+                id,
+                acked: false,
+                waiters: vec![waiter],
+            };
+            state.subs.insert(name.to_string(), sub);
+            // Without a connection, the loop subscribes when it has one.
+            if let Some(sink) = state.sink.clone() {
+                let (shard, generation, name) = (self.clone(), state.generation, name.to_string());
+                let command = start(sink.subscribe(vec![name.clone()]));
+                tokio::spawn(async move {
+                    let result = command.await;
+                    shard.confirm(&name, id, generation, result);
+                });
+            }
+        }
+        if state.task.is_none() {
+            state.task = Some(tokio::spawn(self.clone().run(inner.clone())));
+        }
+        Ok(Some(Pending(acked)))
+    }
+
     /// Returns once Redis acknowledged the subscription.
-    pub(super) async fn subscribe(self: &Arc<Self>, inner: &Arc<Inner>, name: &str) -> Result<()> {
-        let acked = {
-            let mut state = lock(&self.state);
-            // Checked under the lock: close cannot run between this and the loop's start.
-            if inner.closed.is_closed() {
-                return Err(LayerError::Closed);
-            }
-            if state.subs.get(name).is_some_and(|sub| sub.acked) {
-                return Ok(());
-            }
-            let (waiter, acked) = oneshot::channel();
-            if let Some(sub) = state.subs.get_mut(name) {
-                sub.waiters.push(waiter);
-            } else {
-                let id = state.next_id;
-                state.next_id += 1;
-                let sub = Subscription {
-                    id,
-                    acked: false,
-                    waiters: vec![waiter],
-                };
-                state.subs.insert(name.to_string(), sub);
-                // Without a connection, the loop subscribes when it has one.
-                if let Some(sink) = state.sink.clone() {
-                    let (shard, generation, name) = (self.clone(), state.generation, name.to_string());
-                    let command = start(sink.subscribe(vec![name.clone()]));
-                    tokio::spawn(async move {
-                        let result = command.await;
-                        shard.confirm(&name, id, generation, result);
-                    });
-                }
-            }
-            if state.task.is_none() {
-                state.task = Some(tokio::spawn(self.clone().run(inner.clone())));
-            }
-            acked
+    pub(super) async fn acknowledged(inner: &Inner, name: &str, pending: Option<Pending>) -> Result<()> {
+        let Some(Pending(acked)) = pending else {
+            return Ok(());
         };
         let wait = inner.subscribe_timeout;
         match timeout(wait, race(inner.closed.wait(), acked)).await {
@@ -302,7 +336,7 @@ impl Shard {
         loop {
             let error = match timeout(CONNECT_TIMEOUT, self.connect()).await {
                 Ok(Ok((sink, mut incoming))) => {
-                    let error = match self.resubscribe(sink).await {
+                    let error = match self.resubscribe(sink.clone()).await {
                         Ok(()) => {
                             if failing {
                                 failing = false;
@@ -312,8 +346,10 @@ impl Shard {
                                     on_reconnect(self.index);
                                 }
                             }
-                            incoming.deliver(&inner).await;
-                            "connection closed".to_string()
+                            match race(incoming.deliver(&inner), sink.unanswered()).await {
+                                Either::Left(()) => "connection closed".to_string(),
+                                Either::Right(error) => error,
+                            }
                         }
                         Err(error) => error.to_string(),
                     };

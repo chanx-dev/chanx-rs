@@ -741,3 +741,93 @@ async fn reconnects(sharded: bool) {
     assert_eq!(receive(&layer, &channel).await["type"], "both");
     assert_eq!(receive(&layer, &other).await["type"], "both");
 }
+
+/// A server that stops answering without closing the connection is noticed
+/// by the keepalive, and the layer delivers again once it is back.
+#[tokio::test]
+async fn frozen_server() {
+    freezes(false).await;
+}
+
+#[tokio::test]
+async fn frozen_server_sharded() {
+    freezes(true).await;
+}
+
+async fn freezes(sharded: bool) {
+    let _guard = REDIS.write().await;
+    let Some(hosts) = hosts().await else {
+        return;
+    };
+    let mut admin = admin(&hosts[0]).await.unwrap();
+    let reconnects = Arc::new(AtomicUsize::new(0));
+    let layer = layer(RedisPubSubOptions {
+        hosts: hosts[..1].to_vec(),
+        sharded,
+        on_reconnect: Some(Arc::new({
+            let reconnects = reconnects.clone();
+            move |_| {
+                reconnects.fetch_add(1, Ordering::SeqCst);
+            }
+        })),
+        ..Default::default()
+    })
+    .await;
+    let channel = layer.new_channel("specific.").await.unwrap();
+    layer.group_add("thawed", &channel).await.unwrap();
+
+    redis::cmd("CLIENT")
+        .arg("PAUSE")
+        .arg(6000)
+        .exec_async(&mut admin)
+        .await
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while reconnects.load(Ordering::SeqCst) == 0 {
+        assert!(
+            Instant::now() < deadline,
+            "the frozen subscription connection was never replaced"
+        );
+        sleep(Duration::from_millis(20)).await;
+    }
+    layer
+        .group_send("thawed", message(json!({"type": "group"})))
+        .await
+        .unwrap();
+    assert_eq!(receive(&layer, &channel).await["type"], "group");
+}
+
+/// Joins wait for Redis side by side: while it does not answer, each fails
+/// after its own timeout and not after those before it.
+#[tokio::test]
+async fn joins_do_not_queue_behind_each_other() {
+    let _guard = REDIS.write().await;
+    let Some(hosts) = hosts().await else {
+        return;
+    };
+    let mut admin = admin(&hosts[0]).await.unwrap();
+    let layer = layer(RedisPubSubOptions {
+        hosts: hosts[..1].to_vec(),
+        subscribe_timeout: Duration::from_secs(1),
+        ..Default::default()
+    })
+    .await;
+    let channel = layer.new_channel("specific.").await.unwrap();
+    redis::cmd("CLIENT")
+        .arg("PAUSE")
+        .arg(4000)
+        .exec_async(&mut admin)
+        .await
+        .unwrap();
+    let started = Instant::now();
+    let joins = ["one", "two", "three", "four"].map(|group| layer.group_add(group, &channel));
+    for joined in futures_util::future::join_all(joins).await {
+        assert!(matches!(joined, Err(LayerError::Backend(_))), "{joined:?}");
+    }
+    assert!(
+        started.elapsed() < Duration::from_millis(2500),
+        "four joins took {:?}",
+        started.elapsed()
+    );
+    sleep(Duration::from_secs(4)).await;
+}

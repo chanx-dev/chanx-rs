@@ -281,10 +281,9 @@ struct Inner {
     on_overflow: Option<OverflowHook>,
     on_reconnect: Option<ReconnectHook>,
     shards: Vec<Arc<Shard>>,
-    /// Serializes group joins and leaves with their SUBSCRIBE and UNSUBSCRIBE,
-    /// so a leave cannot unsubscribe a group another member just joined. Not a
-    /// hot path: only connects, disconnects and topic changes.
-    membership: tokio::sync::Mutex<()>,
+    /// A membership changes together with its SUBSCRIBE or UNSUBSCRIBE under
+    /// this lock, so a leave cannot unsubscribe a group another member just
+    /// joined. Waiting for Redis happens outside it.
     state: Mutex<State>,
     closed: Closed,
 }
@@ -406,7 +405,6 @@ impl RedisPubSubLayer {
             on_overflow: options.on_overflow,
             on_reconnect: options.on_reconnect,
             shards,
-            membership: tokio::sync::Mutex::new(()),
             state: Mutex::default(),
             closed: Closed::new(),
         };
@@ -415,8 +413,8 @@ impl RedisPubSubLayer {
         })
     }
 
-    async fn subscribe(&self, name: &str) -> Result<()> {
-        self.inner.shard_for(name).subscribe(&self.inner, name).await
+    fn subscribe(&self, name: &str) -> Result<Option<shard::Pending>> {
+        self.inner.shard_for(name).subscribe(&self.inner, name)
     }
 
     fn unsubscribe(&self, name: &str) {
@@ -469,7 +467,8 @@ impl Layer for RedisPubSubLayer {
             lock(&inner.state).channels.remove(&name);
             self.unsubscribe(&name);
         }));
-        self.subscribe(&name).await?;
+        let pending = self.subscribe(&name)?;
+        Shard::acknowledged(inner, &name, pending).await?;
         rollback.disarm();
         Ok(name)
     }
@@ -491,20 +490,15 @@ impl Layer for RedisPubSubLayer {
     }
 
     async fn delete_channel(&self, channel: &str) -> Result<()> {
-        let inner = &self.inner;
-        let _membership = inner.membership.lock().await;
         let mut emptied = Vec::new();
-        let buffer = {
-            let mut state = lock(&inner.state);
-            state.groups.retain(|group, members| {
-                if members.remove(channel) && members.is_empty() {
-                    emptied.push(group.clone());
-                }
-                !members.is_empty()
-            });
-            state.channels.remove(channel)
-        };
-        if let Some(buffer) = buffer {
+        let mut state = lock(&self.inner.state);
+        state.groups.retain(|group, members| {
+            if members.remove(channel) && members.is_empty() {
+                emptied.push(group.clone());
+            }
+            !members.is_empty()
+        });
+        if let Some(buffer) = state.channels.remove(channel) {
             buffer.delete();
             self.unsubscribe(channel);
         }
@@ -526,34 +520,35 @@ impl Layer for RedisPubSubLayer {
         valid_group_name(group)?;
         let inner = &self.inner;
         let name = inner.group_channel(group);
-        let _membership = inner.membership.lock().await;
-        let member = {
+        let leave = |state: &mut State| {
+            let emptied = state.groups.get_mut(&name).is_some_and(|members| {
+                members.remove(channel);
+                members.is_empty()
+            });
+            if emptied {
+                state.groups.remove(&name);
+                self.unsubscribe(&name);
+            }
+        };
+        let (member, subscribing) = {
             let mut state = lock(&inner.state);
             if !state.channels.contains_key(channel) {
                 return Err(LayerError::NotLocal(format!("group_add({group:?}, {channel:?})")));
             }
-            !state
+            let member = !state
                 .groups
                 .entry(name.clone())
                 .or_default()
-                .insert(channel.to_string())
-        };
-        let subscribed = self.subscribe(&name).await;
-        if subscribed.is_err() && !member {
-            let emptied = {
-                let mut state = lock(&inner.state);
-                let emptied = state.groups.get_mut(&name).is_some_and(|members| {
-                    members.remove(channel);
-                    members.is_empty()
-                });
-                if emptied {
-                    state.groups.remove(&name);
-                }
-                emptied
-            };
-            if emptied {
-                self.unsubscribe(&name);
+                .insert(channel.to_string());
+            let subscribing = self.subscribe(&name);
+            if subscribing.is_err() && !member {
+                leave(&mut state);
             }
+            (member, subscribing)
+        };
+        let subscribed = Shard::acknowledged(inner, &name, subscribing?).await;
+        if subscribed.is_err() && !member {
+            leave(&mut lock(&inner.state));
         }
         subscribed
     }
@@ -563,19 +558,13 @@ impl Layer for RedisPubSubLayer {
         valid_group_name(group)?;
         let inner = &self.inner;
         let name = inner.group_channel(group);
-        let _membership = inner.membership.lock().await;
-        let emptied = {
-            let mut state = lock(&inner.state);
-            let emptied = state
-                .groups
-                .get_mut(&name)
-                .is_some_and(|members| members.remove(channel) && members.is_empty());
-            if emptied {
-                state.groups.remove(&name);
-            }
-            emptied
-        };
+        let mut state = lock(&inner.state);
+        let emptied = state
+            .groups
+            .get_mut(&name)
+            .is_some_and(|members| members.remove(channel) && members.is_empty());
         if emptied {
+            state.groups.remove(&name);
             self.unsubscribe(&name);
         }
         Ok(())
@@ -588,16 +577,11 @@ impl Layer for RedisPubSubLayer {
 
     /// Leaves every group and drops buffered messages. Channels stay usable.
     async fn flush(&self) -> Result<()> {
-        let inner = &self.inner;
-        let _membership = inner.membership.lock().await;
-        let groups = {
-            let mut state = lock(&inner.state);
-            for buffer in state.channels.values() {
-                buffer.clear();
-            }
-            std::mem::take(&mut state.groups)
-        };
-        for group in groups.keys() {
+        let mut state = lock(&self.inner.state);
+        for buffer in state.channels.values() {
+            buffer.clear();
+        }
+        for group in std::mem::take(&mut state.groups).keys() {
             self.unsubscribe(group);
         }
         Ok(())
