@@ -462,6 +462,38 @@ async fn receive_is_cancel_safe() {
     layer.flush().await.unwrap();
 }
 
+/// One `receive` takes one message, also when every shard holds one: the
+/// others stay in Redis for the other processes.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_receive_takes_one_message_from_all_shards() {
+    let Some((_guard, hosts)) = shared().await else {
+        return;
+    };
+    if hosts.len() < 2 {
+        return;
+    }
+    let options = RedisQueueOptions {
+        hosts,
+        prefix: unique_prefix(),
+        ..Default::default()
+    };
+    let sender = layer(options.clone()).await;
+    let (first, second) = (layer(options.clone()).await, layer(options).await);
+    for round in 0..40 {
+        // Sends to a general channel cycle through the shards.
+        for n in 0..2 {
+            sender
+                .send("jobs", message(json!({"type": "job", "round": round, "n": n})))
+                .await
+                .unwrap();
+        }
+        let one = receive(&first, "jobs").await;
+        let other = receive(&second, "jobs").await;
+        assert_eq!((&one["round"], &other["round"]), (&json!(round), &json!(round)));
+        assert_ne!(one["n"], other["n"]);
+    }
+}
+
 /// A channel without "!" is a queue shared by the processes receiving on it.
 #[tokio::test(flavor = "multi_thread")]
 async fn general_channels() {

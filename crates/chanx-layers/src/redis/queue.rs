@@ -298,28 +298,52 @@ struct General {
     /// Wakes the readers when a `receive` arrives or the channel is deleted.
     demand: Notify,
     deleted: AtomicBool,
+    /// Held while a reader decides whether its message is still wanted and
+    /// buffers it: the readers of several shards pop for the same `receive`.
+    delivering: Mutex<()>,
 }
 
 impl General {
+    /// Whether a `receive` waits for a message the buffer does not hold yet.
     fn wanted(&self) -> bool {
-        self.waiting.load(Ordering::SeqCst) > self.buffer.len()
+        self.buffer
+            .with_len(|buffered| self.waiting.load(Ordering::SeqCst) > buffered)
     }
 }
 
 /// Counts a pending `receive` on a general channel until it ends.
-struct Waiting<'a>(&'a General);
+struct Waiting<'a> {
+    general: &'a General,
+    served: AtomicBool,
+}
 
 impl<'a> Waiting<'a> {
     fn new(general: &'a General) -> Self {
         general.waiting.fetch_add(1, Ordering::SeqCst);
         general.demand.notify_waiters();
-        Self(general)
+        Self {
+            general,
+            served: AtomicBool::new(false),
+        }
+    }
+
+    /// Waits for a message, and stops counting in one step with taking it:
+    /// a reader never sees this `receive` as still waiting for a second one.
+    async fn pop(&self) -> Option<Message> {
+        let served = || {
+            if !self.served.swap(true, Ordering::SeqCst) {
+                self.general.waiting.fetch_sub(1, Ordering::SeqCst);
+            }
+        };
+        self.general.buffer.pop_then(served).await
     }
 }
 
 impl Drop for Waiting<'_> {
     fn drop(&mut self) {
-        self.0.waiting.fetch_sub(1, Ordering::SeqCst);
+        if !self.served.swap(true, Ordering::SeqCst) {
+            self.general.waiting.fetch_sub(1, Ordering::SeqCst);
+        }
     }
 }
 
@@ -462,22 +486,26 @@ impl Inner {
         let Some((_, data, score)) = popped else {
             return Ok(());
         };
-        match general {
-            // Popped for a channel deleted meanwhile: back to the other receivers.
-            Some(general) if general.deleted.load(Ordering::SeqCst) => {
-                let mut requeue = redis::cmd("ZADD");
-                requeue.arg(key).arg(score).arg(data);
-                commands.query(&requeue).await
-            }
-            Some(general) => {
+        let Some(general) = general else {
+            self.deliver(&data, None);
+            return Ok(());
+        };
+        let wanted = {
+            let _delivering = lock(&general.delivering);
+            let wanted = !general.deleted.load(Ordering::SeqCst) && general.wanted();
+            if wanted {
                 self.deliver(&data, Some(&general.buffer));
-                Ok(())
             }
-            None => {
-                self.deliver(&data, None);
-                Ok(())
-            }
+            wanted
+        };
+        if wanted {
+            return Ok(());
         }
+        // Popped for a `receive` the reader of another shard served first, or for
+        // a channel deleted meanwhile: back, at its place, to the other receivers.
+        let mut requeue = redis::cmd("ZADD");
+        requeue.arg(key).arg(score).arg(data);
+        commands.query(&requeue).await
     }
 
     /// Hands a message to the local channels named in it, or to `default`.
@@ -636,6 +664,7 @@ impl RedisQueueLayer {
             waiting: AtomicUsize::new(0),
             demand: Notify::new(),
             deleted: AtomicBool::new(false),
+            delivering: Mutex::default(),
         });
         state.general.insert(channel.to_string(), general.clone());
         inner.start_readers(&mut state, channel, Some(&general));
@@ -691,8 +720,8 @@ impl Layer for RedisQueueLayer {
         }
         valid_channel_name(channel)?;
         let general = self.general(channel)?;
-        let _waiting = Waiting::new(&general);
-        match race(inner.closed.wait(), general.buffer.pop()).await {
+        let waiting = Waiting::new(&general);
+        match race(inner.closed.wait(), waiting.pop()).await {
             Either::Left(()) => Err(LayerError::Closed),
             Either::Right(message) => message.ok_or_else(not_local),
         }

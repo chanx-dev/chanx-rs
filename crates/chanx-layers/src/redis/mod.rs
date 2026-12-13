@@ -223,6 +223,12 @@ impl Buffer {
 
     /// Waits for a message. None once the channel is deleted.
     async fn pop(&self) -> Option<Message> {
+        self.pop_then(|| {}).await
+    }
+
+    /// Like [`pop`](Self::pop), calling `taken` in one step with taking the
+    /// message: [`with_len`](Self::with_len) sees both or neither.
+    async fn pop_then(&self, taken: impl Fn()) -> Option<Message> {
         loop {
             {
                 let mut state = lock(&self.state);
@@ -231,6 +237,7 @@ impl Buffer {
                     return None;
                 }
                 if let Some(message) = state.items.pop_front() {
+                    taken();
                     if !state.items.is_empty() {
                         self.wake.notify_one();
                     }
@@ -250,8 +257,9 @@ impl Buffer {
         evicted
     }
 
-    fn len(&self) -> usize {
-        lock(&self.state).items.len()
+    /// Reads the length with the buffer held still.
+    fn with_len<R>(&self, read: impl FnOnce(usize) -> R) -> R {
+        read(lock(&self.state).items.len())
     }
 
     fn clear(&self) {
