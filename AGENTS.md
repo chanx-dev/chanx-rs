@@ -26,14 +26,14 @@ docker compose up -d                                   # Redis on 6395 and 6396 
 cargo test --workspace --all-features
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo fmt --all
-CHANX_RS=$PWD ../chanx-interop/run.sh rs               # every check against Python (a chanx-interop checkout, needs uv)
+(cd ../chanx-interop && CHANX_RS=$OLDPWD uv run interop.py rs)   # every check against Python (a chanx-interop checkout)
 ```
 
 ## Rules
 
 - **Parity is tested, not assumed.** A behaviour visible on the wire must match Python
   chanx: pin it with a vector recorded from Python, a frame asserted in
-  `examples/twin/tests`, or a step in `twin/diff.py` of
+  `examples/twin/tests`, or a step in `cases/*.yaml` of
   [chanx-interop](https://github.com/chanx-dev/chanx-interop). When Rust differs on
   purpose, list it in `docs/reference/differences.md`.
 - **Layers never depend on chanx.**

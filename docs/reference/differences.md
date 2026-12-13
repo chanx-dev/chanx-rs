@@ -18,7 +18,7 @@ differential test in [chanx-interop](https://github.com/chanx-dev/chanx-interop)
 | An `authorize` hook that fails | no answer | an `unauthorized` error, as when it returns false |
 | Binary values on a msgpack layer | `bytes` | a list of integers: layer messages are JSON values |
 
-`twin/known_differences.json` in chanx-interop holds the first row with both servers' exact
+The cases of chanx-interop hold the first row, under `differs`, with both servers' exact
 answers, and the differential test asserts them.
 
 ## Behaviour

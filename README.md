@@ -194,7 +194,7 @@ cargo test --workspace --all-features
 ```
 
 To check a checkout against Python and the other implementations, run
-`CHANX_RS=/path/to/chanx-rs ./run.sh rs` in chanx-interop.
+`CHANX_RS=/path/to/chanx-rs uv run interop.py rs` in chanx-interop.
 
 See [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 

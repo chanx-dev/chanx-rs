@@ -173,7 +173,7 @@ dynamic consumers and tests use them directly.
 3. `chanx_layers::testing::run` for every layer backend; Redis on ports 6395/6396
    (`docker compose up -d`, project `chanx-rs`).
 4. `chanx-interop` holds the Rust twin and layer peer next to the Go and JS ones, and runs
-   `diff.py`, `cross.py` and `layers.py` against a release or a checkout (`CHANX_RS`).
+   its cases and `layers.py` against a release or a checkout (`CHANX_RS`).
 5. A shared adapter suite (`chanx-adapter-tests`) run by every framework crate over TCP.
 
 ## 7. Status
@@ -183,9 +183,9 @@ All four phases are done as of 2026-12-11.
 | Check | Result |
 | --- | --- |
 | Golden vectors from Python (group names, patterns, pyhumps, shard ring, msgpack, JSON, Fernet) | all pass |
-| Differential test against Python chanx 2.15.1 (chanx-interop, `twin/diff.py`) | 66 of 67 steps identical, 1 known difference (strict payloads) |
+| Differential test against Python chanx 2.15.1 (chanx-interop, `cases/`) | 66 of 67 steps identical, 1 known difference (strict payloads) |
 | Redis layer matrix against fast-channels and channels_redis, pub/sub and queue layers (chanx-interop, `layers.py`) | 72 of 72 |
-| Python and Rust servers on one Redis, then two Rust servers (chanx-interop, `twin/cross.py`) | 10 of 10, both |
+| Python and Rust servers on one Redis, then two Rust servers (chanx-interop, `cases/across_servers.yaml`) | 10 of 10, both |
 | AsyncAPI document of the twin against Python's | equal after 3 justified normalisations; `@chanx-js/codegen` output byte-identical |
 | Adapter suite | axum, actix-web, warp, poem, salvo, Rocket, hyper |
 

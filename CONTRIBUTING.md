@@ -8,9 +8,9 @@ Thanks for helping. The short version:
    `cargo clippy --workspace --all-targets --all-features -- -D warnings` and
    `cargo fmt --all --check` must be clean.
 3. A change to anything visible on the wire needs a parity check: run
-   `CHANX_RS=/path/to/chanx-rs ./run.sh rs` in
+   `CHANX_RS=/path/to/chanx-rs uv run interop.py rs` in
    [chanx-interop](https://github.com/chanx-dev/chanx-interop) and add a step to its
-   `twin/diff.py` when the behaviour is new. An intended difference from Python goes in
+   `cases/*.yaml` when the behaviour is new. An intended difference from Python goes in
    `docs/reference/differences.md`.
 4. A new framework adapter is its own crate and passes `chanx-adapter-tests` unchanged.
 
