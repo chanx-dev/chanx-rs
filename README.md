@@ -21,6 +21,8 @@ This is the Rust implementation of the [chanx](https://chanx.dev) protocol, next
 share the same Redis channel layer, so servers in different languages can sit behind the
 same clients and broadcast to each other's sockets.
 
+![A typed Rust handler, the AsyncAPI docs chanx-rs generates from it, generating a Rust client, and the compiler catching a typo](https://raw.githubusercontent.com/chanx-dev/chanx-rs/main/docs/public/chanx-rs-demo.gif)
+
 ## Why
 
 tungstenite and the framework WebSocket types stop at the socket. After the upgrade,
