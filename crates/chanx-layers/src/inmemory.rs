@@ -256,7 +256,9 @@ impl Layer for InMemoryLayer {
         valid_channel_name(channel)?;
         let capacity = self.capacity_of(channel);
         loop {
-            let wake = {
+            let wake;
+            let woken;
+            {
                 let mut state = lock(&self.state);
                 if self.closed.is_closed() {
                     return Err(LayerError::Closed);
@@ -280,9 +282,11 @@ impl Layer for InMemoryLayer {
                     }
                     return Ok(entry.message);
                 }
-                queue.wake.clone()
-            };
-            if let Either::Left(()) = race(self.closed.wait(), wake.notified()).await {
+                wake = queue.wake.clone();
+                // Created under the lock, so a delete_channel right after it is not missed.
+                woken = wake.notified();
+            }
+            if let Either::Left(()) = race(self.closed.wait(), woken).await {
                 return Err(LayerError::Closed);
             }
         }
@@ -290,7 +294,10 @@ impl Layer for InMemoryLayer {
 
     async fn delete_channel(&self, channel: &str) -> Result<()> {
         let mut state = lock(&self.state);
-        state.channels.remove(channel);
+        if let Some(queue) = state.channels.remove(channel) {
+            // A pending receive moves on to the queue the next send creates.
+            queue.wake.notify_waiters();
+        }
         state.remove_from_groups(channel);
         Ok(())
     }
@@ -366,6 +373,9 @@ impl Layer for InMemoryLayer {
         let mut state = lock(&self.state);
         state.channels.retain(|_, queue| {
             queue.items.clear();
+            if !queue.local {
+                queue.wake.notify_waiters();
+            }
             queue.local
         });
         state.groups.clear();
@@ -477,6 +487,26 @@ mod tests {
             layer.send("x", message("x")).await,
             Err(LayerError::Closed)
         ));
+    }
+
+    #[tokio::test]
+    async fn a_receive_survives_its_channel_being_dropped() {
+        let layer = Arc::new(InMemoryLayer::new());
+        for drop_channel in [true, false] {
+            let receiver = tokio::spawn({
+                let layer = layer.clone();
+                async move { layer.receive("jobs").await }
+            });
+            tokio::task::yield_now().await;
+            if drop_channel {
+                layer.delete_channel("jobs").await.unwrap();
+            } else {
+                layer.flush().await.unwrap();
+            }
+            layer.send("jobs", message("late")).await.unwrap();
+            let received = tokio::time::timeout(Duration::from_secs(1), receiver).await;
+            assert_eq!(received.unwrap().unwrap().unwrap()["type"], "late");
+        }
     }
 
     #[tokio::test]
