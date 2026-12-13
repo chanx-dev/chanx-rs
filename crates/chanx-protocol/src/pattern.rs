@@ -98,8 +98,7 @@ impl Pattern {
 
     /// A topic's parameters, or `None` when it does not match.
     pub fn matches(&self, topic: &str) -> Option<BTreeMap<String, String>> {
-        let mut out = BTreeMap::new();
-        match_parts(&self.parts, topic, &mut out).then_some(out)
+        match_parts(&self.parts, topic)
     }
 
     /// Fills the pattern, failing on a missing parameter.
@@ -132,32 +131,56 @@ impl fmt::Display for Pattern {
     }
 }
 
-/// Matches as the regex `^lit([^:]+)lit...$` would, backtracking over where a
-/// parameter ends.
-fn match_parts(parts: &[Part], text: &str, out: &mut BTreeMap<String, String>) -> bool {
-    let Some((first, rest)) = parts.split_first() else {
-        return text.is_empty();
-    };
-    match first {
-        Part::Literal(lit) => text
-            .strip_prefix(lit.as_str())
-            .is_some_and(|tail| match_parts(rest, tail, out)),
-        Part::Param(name) => {
-            let limit = text.find(':').unwrap_or(text.len());
-            let mut ends: Vec<usize> = text[..limit]
-                .char_indices()
-                .map(|(i, c)| i + c.len_utf8())
-                .collect();
-            ends.reverse();
-            for end in ends {
-                if match_parts(rest, &text[end..], out) {
-                    out.insert(name.clone(), text[..end].to_string());
-                    return true;
+/// Matches as the regex `^lit([^:]+)lit...$` does, each parameter taking as
+/// much as it can. A client chooses the topic, so nothing here backtracks:
+/// which parts can match from which offset is worked out from the end, in
+/// time proportional to the topic's length for each part.
+fn match_parts(parts: &[Part], text: &str) -> Option<BTreeMap<String, String>> {
+    let bytes = text.as_bytes();
+    let width = bytes.len() + 1;
+    // tails[i * width + j]: parts[i..] match text[j..].
+    let mut tails = vec![false; (parts.len() + 1) * width];
+    tails[parts.len() * width + bytes.len()] = true;
+    for (i, part) in parts.iter().enumerate().rev() {
+        let (head, next) = tails.split_at_mut((i + 1) * width);
+        let here = &mut head[i * width..];
+        match part {
+            Part::Literal(literal) => {
+                let literal = literal.as_bytes();
+                for (j, matched) in here.iter_mut().enumerate() {
+                    *matched = bytes[j..].starts_with(literal) && next[j + literal.len()];
                 }
             }
-            false
+            Part::Param(_) => {
+                // Whether the parameter can end somewhere after j, before the next ':'.
+                let mut ends = false;
+                for j in (0..bytes.len()).rev() {
+                    ends = bytes[j] != b':' && (ends || (text.is_char_boundary(j + 1) && next[j + 1]));
+                    here[j] = ends;
+                }
+            }
         }
     }
+    if !tails[0] {
+        return None;
+    }
+    let mut out = BTreeMap::new();
+    let mut at = 0;
+    for (i, part) in parts.iter().enumerate() {
+        match part {
+            Part::Literal(literal) => at += literal.len(),
+            Part::Param(name) => {
+                let limit = text[at..].find(':').map_or(text.len(), |colon| at + colon);
+                let next = &tails[(i + 1) * width..];
+                let end = (at + 1..=limit)
+                    .rev()
+                    .find(|&end| text.is_char_boundary(end) && next[end])?;
+                out.insert(name.clone(), text[at..end].to_string());
+                at = end;
+            }
+        }
+    }
+    Some(out)
 }
 
 fn segment_param(segment: &str) -> Option<&str> {
