@@ -424,9 +424,9 @@ fn type_matches(wanted: &str, inst: &Value) -> bool {
     }
 }
 
-/// The integer a float stands for, when it is one that f64 holds exactly.
+/// Pydantic accepts integral floats strictly between -2^63 and 2^63.
 fn integral(f: f64) -> Option<Number> {
-    (f.fract() == 0.0 && f.abs() < 9_007_199_254_740_992.0).then(|| Number::from(f as i64))
+    (f.fract() == 0.0 && f.abs() < 9_223_372_036_854_775_808.0).then(|| Number::from(f as i64))
 }
 
 /// Equality as JSON Schema defines it: 1 equals 1.0.
