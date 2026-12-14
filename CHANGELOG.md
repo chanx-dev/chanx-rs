@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.0.1 (2026-12-14)
+
+### Bug fixes
+- **layers**: Replace a Redis connection that stopped answering, and let joins wait side by side
+- **layers**: A pending in-memory receive survives delete_channel and flush
+- **axum**: Request::path is the full path under nest
+- **protocol**: Match a topic against its pattern without backtracking
+- **codegen**: A client for a consumer that only hosts topics, recursive aliases that compile, and integers of their format's width
+- **layers**: A receive on a general channel takes one message, whatever the number of shards
+
+### Documentation
+- **layers**: Build the docs.rs pages with every feature, so the Redis layers are listed
+- Chanx-interop runs through interop.py and YAML cases
+
 ## 2.0.0 (2026-12-14)
 
 The first stable release. The major version is the chanx contract's, shared with Python
