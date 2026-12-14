@@ -8,8 +8,8 @@ to the WebSocket handshake as to any request.
 
 ```toml
 [dependencies]
-chanx = "2"
-chanx-poem = "2"
+chanx = "201"
+chanx-poem = "201"
 poem = { version = "3", features = ["server", "websocket"] }
 tokio = { version = "1", features = ["full"] }
 ```

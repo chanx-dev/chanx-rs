@@ -15,8 +15,8 @@ of messages.
 
 ```toml
 [dependencies]
-chanx = "2"
-chanx-client = "2"
+chanx = "201"
+chanx-client = "201"
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
 tokio = { version = "1", features = ["full"] }

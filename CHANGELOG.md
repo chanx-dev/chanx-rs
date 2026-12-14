@@ -1,6 +1,6 @@
 # Changelog
 
-## 201.0.0 (unreleased)
+## 201.0.0 (2026-12-15)
 
 No code changes since 2.0.1. The version now carries the chanx contract in the hundreds
 of the major: 201 is contract 2, API 1. Any 201.x and later 2xx release speaks the same

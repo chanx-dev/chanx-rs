@@ -8,8 +8,8 @@ the WebSocket handshake as to any request.
 
 ```toml
 [dependencies]
-chanx = "2"
-chanx-rocket = "2"
+chanx = "201"
+chanx-rocket = "201"
 rocket = "0.5"
 ```
 

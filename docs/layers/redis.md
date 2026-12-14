@@ -22,7 +22,7 @@ Turn on the `redis` feature:
 
 ```toml
 [dependencies]
-chanx = { version = "2", features = ["redis"] }
+chanx = { version = "201", features = ["redis"] }
 ```
 
 ```rust,no_run
@@ -199,7 +199,7 @@ platform's root certificates:
 
 ```toml
 [dependencies]
-chanx-layers = { version = "2", features = ["redis-tls"] }
+chanx-layers = { version = "201", features = ["redis-tls"] }
 ```
 
 Without the feature, a `rediss://` host is an error when the layer is built. rustls
