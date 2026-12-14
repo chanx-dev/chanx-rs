@@ -105,6 +105,18 @@ fn paths() {
 }
 
 #[test]
+fn registered_trailing_slash_is_part_of_the_path() {
+    let route = PathPattern::parse("/ws/chat/{room}/").unwrap();
+    assert_eq!(route.matches("/ws/chat/lobby/").unwrap()["room"], "lobby");
+    assert_eq!(
+        route.matches_suffix("/api/ws/chat/lobby/").unwrap()["room"],
+        "lobby"
+    );
+    assert!(route.matches("/ws/chat/lobby").is_none());
+    assert!(route.matches_suffix("/api/ws/chat/lobby").is_none());
+}
+
+#[test]
 fn problems() {
     let p = ProblemDetails::validation(vec![
         ValidationFailure::new("required", "/payload", "Field required").property("message"),

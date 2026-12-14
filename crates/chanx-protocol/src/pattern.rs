@@ -241,9 +241,9 @@ impl PathPattern {
         path_params(&self.raw)
     }
 
-    /// The parameters when url_path is this route; a trailing slash is allowed.
+    /// A trailing slash is optional unless the route declares one.
     pub fn matches(&self, url_path: &str) -> Option<BTreeMap<String, String>> {
-        let segments = url_segments(url_path)?;
+        let segments = self.url_segments(url_path)?;
         (segments.len() == self.segments.len())
             .then(|| self.match_segments(&segments))
             .flatten()
@@ -252,7 +252,7 @@ impl PathPattern {
     /// Like [`matches`](Self::matches), with the route allowed under any prefix,
     /// for routers that mount it below one.
     pub fn matches_suffix(&self, url_path: &str) -> Option<BTreeMap<String, String>> {
-        let segments = url_segments(url_path)?;
+        let segments = self.url_segments(url_path)?;
         let skip = segments.len().checked_sub(self.segments.len())?;
         self.match_segments(&segments[skip..])
     }
@@ -270,13 +270,13 @@ impl PathPattern {
         }
         Some(out)
     }
-}
 
-fn url_segments(url_path: &str) -> Option<Vec<&str>> {
-    let rest = url_path.strip_prefix('/')?;
-    let rest = match rest.strip_suffix('/') {
-        Some(trimmed) if !trimmed.is_empty() => trimmed,
-        _ => rest,
-    };
-    Some(rest.split('/').collect())
+    fn url_segments<'a>(&self, url_path: &'a str) -> Option<Vec<&'a str>> {
+        let rest = url_path.strip_prefix('/')?;
+        let rest = match rest.strip_suffix('/') {
+            Some(trimmed) if !self.raw.ends_with('/') && !trimmed.is_empty() => trimmed,
+            _ => rest,
+        };
+        Some(rest.split('/').collect())
+    }
 }
