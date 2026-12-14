@@ -1,5 +1,12 @@
 # Changelog
 
+## 201.0.0 (unreleased)
+
+No code changes since 2.0.1. The version now carries the chanx contract in the hundreds
+of the major: 201 is contract 2, API 1. Any 201.x and later 2xx release speaks the same
+protocol as chanx 2.x, and as the other implementations from 201 on. In `Cargo.toml`,
+`chanx = "2"` becomes `chanx = "201"`. See [chanx.dev](https://chanx.dev/#versions).
+
 ## 2.0.1 (2026-12-14)
 
 ### Bug fixes

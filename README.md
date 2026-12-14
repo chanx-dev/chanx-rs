@@ -67,6 +67,13 @@ tokio = { version = "1", features = ["full"] }
 
 Rust 1.88 or later.
 
+### Versions
+
+The major version is `contract * 100 + api`: 201 is chanx contract 2, API 1. Crates and
+packages with the same contract interoperate, in any language, and the API number counts
+the breaking releases of these crates, so `chanx = "201"` is a safe requirement.
+[chanx.dev](https://chanx.dev/#versions) explains the scheme.
+
 ## Quick start
 
 ```rust,no_run

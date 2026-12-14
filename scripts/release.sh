@@ -4,15 +4,15 @@
 #
 #   scripts/release.sh              # the version from the commits since the last tag
 #   scripts/release.sh --dry-run    # print the version and its changelog, change nothing
-#   scripts/release.sh 0.2.0        # force the version
+#   scripts/release.sh 301.0.0      # force the version
 #   scripts/release.sh --pending    # the released version not tagged yet
 #   scripts/release.sh --notes TAG  # print the release notes of a tag
 #   scripts/release.sh --package    # build the packages as crates.io would receive them
 #   scripts/release.sh --publish    # publish what crates.io lacks, wave by wave in dependency order
 #
-# fix and perf commits bump the patch, feat the minor. A breaking commit bumps the minor
-# while the major is 0; after that the major is the chanx contract's, shared with the
-# other implementations, so it is never bumped from commits: force it.
+# The major is contract * 100 + api (https://chanx.dev/#versions). fix and perf commits
+# bump the patch, feat the minor, a breaking commit the major (the minor while the major
+# is 0). A new contract is forced, as 301.0.0; a major that ends in 00 is refused.
 #
 # The version is written to the workspace, to the versions the crates require of each
 # other and to the install snippets of the docs. CHANGELOG.md gets the section git-cliff
@@ -52,7 +52,7 @@ current_version() {
 
 last_tag() { git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD 2>/dev/null || true; }
 
-# What a Cargo.toml asks for to get this version: "0.1" for 0.1.4, "2" for 2.3.1.
+# What a Cargo.toml asks for to get this version: "0.1" for 0.1.4, "201" for 201.3.1.
 requirement() {
 	local major minor patch
 	IFS=. read -r major minor patch <<<"$1"
@@ -83,14 +83,20 @@ next_version() {
 	commits="$(git log "$last..HEAD" --format='%s%n%b')"
 	IFS=. read -r major minor patch <<<"${last#v}"
 	if grep -qE '^[a-z]+(\([^)]*\))?!:|^BREAKING CHANGE' <<<"$commits"; then
-		[ "$major" = 0 ] || die "a breaking change, but the major version is the chanx contract's;" \
-			"keep the API compatible, or force the version"
-		echo "0.$((minor + 1)).0"
+		[ "$major" = 0 ] && echo "0.$((minor + 1)).0" || echo "$((major + 1)).0.0"
 	elif grep -qE '^feat(\([^)]*\))?:' <<<"$commits"; then
 		echo "$major.$((minor + 1)).0"
 	elif grep -qE '^(fix|perf)(\([^)]*\))?:' <<<"$commits"; then
 		echo "$major.$minor.$((patch + 1))"
 	fi
+}
+
+# api runs from 1 to 99, so no major ends in 00.
+check_major() {
+	local major="${1%%.*}"
+	[ "$major" = 0 ] || [ $((major % 100)) != 0 ] ||
+		die "$1: the major is contract * 100 + api and api starts at 1, so it cannot end in 00;" \
+			"a new contract is forced as $((major + 1)).0.0, once every implementation supports it"
 }
 
 # The body of a version's section of CHANGELOG.md.
@@ -239,6 +245,7 @@ LAST="$(last_tag)"
 CURRENT="$(current_version)"
 NEXT="${FORCED:-$(next_version "$LAST")}"
 [ -n "$NEXT" ] || die "nothing to release: no feat, fix, perf or breaking commits since $LAST"
+check_major "$NEXT"
 [ "v$NEXT" != "$LAST" ] || die "v$NEXT is already released"
 handwritten "$NEXT" || command -v git-cliff >/dev/null || die "git-cliff is not installed: cargo install git-cliff"
 

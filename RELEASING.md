@@ -8,11 +8,26 @@ and deploys the docs.
 | --- | --- |
 | `chanx-protocol`, `chanx-layers`, `chanx-macros`, `chanx`, `chanx-axum`, `chanx-actix`, `chanx-warp`, `chanx-poem`, `chanx-salvo`, `chanx-rocket`, `chanx-hyper`, `chanx-client`, `chanx-codegen` | `chanx-adapter-tests`, `chanx-docs-check`, everything under `examples/` |
 
-The major version is the chanx contract's: 2.x speaks the chanx 2 protocol, as Python
-chanx, chanx-go and chanx-js 2.x do. An adapter also exposes its framework's types, and
-most frameworks are still 0.x (axum 0.8, warp 0.4, Rocket 0.5): an adapter moves to a new
-framework release in a minor version of chanx, named in the changelog. Pin the minor
-(`chanx-axum = "~2.0"`) to stay on a framework version.
+## Versions
+
+The major version is `contract * 100 + api`: 201.4.2 is chanx contract 2, API 1
+([how versions work](https://chanx.dev/#versions)).
+
+| Change | Version |
+| --- | --- |
+| `fix`, `perf` | patch |
+| `feat`, and a protocol addition older peers ignore safely | minor |
+| A breaking change to the Rust API | major: 201 to 202 |
+| A protocol change older peers cannot interoperate with | a new contract: 301.0.0, forced |
+
+An adapter also exposes its framework's types, and most frameworks are still 0.x (axum
+0.8, warp 0.4, Rocket 0.5). An adapter that moves to a breaking framework release is a
+breaking commit (`feat(axum)!: axum 0.9`), and since the crates share one version, a new
+major for all thirteen. Gather the framework upgrades that are due into one release
+instead of spending a major on each.
+
+A new contract is released by every implementation together ([how](https://chanx.dev/#versions)),
+here with `scripts/release.sh 301.0.0`.
 
 ## A release
 
@@ -28,14 +43,14 @@ git push origin main
 `make release` runs `scripts/release.sh`, which:
 
 1. Picks the version from the [Conventional Commits](https://www.conventionalcommits.org/)
-   since the last `vX.Y.Z` tag: `fix` and `perf` bump the patch, `feat` the minor. A
-   breaking commit bumps the minor while the major is 0. From 1.0 on the major is the
-   chanx contract's, shared with the other implementations, so a breaking commit is
-   refused. Force a version with `scripts/release.sh 0.2.0`.
+   since the last `vX.Y.Z` tag: `fix` and `perf` bump the patch, `feat` the minor, a
+   breaking commit the major (see [Versions](#versions)). A new contract is never
+   computed: force it with `scripts/release.sh 301.0.0`. A major that ends in 00 is
+   refused, forced or not.
 2. Writes the version to `workspace.package`, to the versions the crates require of each
    other (`[workspace.dependencies]`, and the `chanx` dependency of `chanx-client`, which
-   cannot be inherited), to `Cargo.lock`, and, when the minor changes, to the install
-   snippets of the READMEs and the docs (`chanx = "0.1"`).
+   cannot be inherited), to `Cargo.lock`, and, when the major changes, to the install
+   snippets of the READMEs and the docs (`chanx = "201"`).
 3. Adds the version's section to `CHANGELOG.md`, rendered by git-cliff with `cliff.toml`.
    To write the notes by hand, open the changelog with `## X.Y.Z (unreleased)` before
    releasing: that section is kept and only dated. The section for 0.1.0 is written this

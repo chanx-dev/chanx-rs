@@ -275,3 +275,8 @@ cases a key the same way: `room_name` is sent as `roomName`, and both `roomName`
 `ctx.close(code, reason)` closes with any code you choose.
 
 See also: [Differences from Python and Go](differences.md).
+
+## Versions
+
+The protocol on this page is chanx contract 2, the number in the hundreds of every chanx
+package's major version: see [chanx.dev](https://chanx.dev/#versions).
