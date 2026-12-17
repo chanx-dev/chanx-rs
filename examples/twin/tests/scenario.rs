@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use chanx::testing::TestClient;
-use chanx::{Engine, PingMessage};
+use chanx::{ConsumerBuilder, Engine, PingMessage};
 use chanx_example_twin::*;
 use serde_json::{Value, json};
 
@@ -240,6 +240,24 @@ async fn events_and_failed_authentication() {
         json!({"action": "authentication", "payload": {"status_code": 401, "status_text": "Unauthorized", "data": null}})
     );
     assert_eq!(d.wait_closed().await, 4401);
+}
+
+#[tokio::test]
+async fn no_completion_without_websocket_handlers() {
+    let engine = Engine::builder().send_completion(true).build();
+    let consumer = ConsumerBuilder::new("EventsConsumer").passthrough::<AnnouncementMessage>();
+    engine.route("/events", consumer).unwrap();
+    let mut client = TestClient::connect(&engine, "/events").await;
+
+    client.send_ref(PingMessage, "p");
+    assert_eq!(
+        client.receive_all().await,
+        [json!({"action": "error", "payload": {
+            "type": "https://chanx.dev/errors/internal-error",
+            "title": "Message could not be processed",
+            "detail": "Failed to process message",
+        }, "version": 1, "ref": "p"})]
+    );
 }
 
 #[tokio::test]

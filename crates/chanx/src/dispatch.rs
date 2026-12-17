@@ -342,6 +342,7 @@ impl Conn {
                     detail_payload(self.error_format(), ERROR_INTERNAL, "Failed to process message");
                 let _ = ctx.send(ErrorMessage { payload }).await;
                 tracing::error!(conn_id = %self.id(), "Failed to process message: no message handlers registered on this consumer");
+                return;
             }
             Err(Undecoded::Invalid(issues)) => {
                 self.validation_error(ctx.clone(), def, issues, Value::Object(content))
