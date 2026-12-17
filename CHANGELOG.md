@@ -1,5 +1,15 @@
 # Changelog
 
+## 201.0.1 (2026-12-17)
+
+### Bug fixes
+- Preserve large integral floats in integer payloads
+- Skip completion when no WebSocket handlers are registered
+- Match routes registered with a trailing slash
+
+### Maintenance
+- Bump the Pages actions to the releases that deploy
+
 ## 201.0.0 (2026-12-15)
 
 No code changes since 2.0.1. The version now carries the chanx contract in the hundreds

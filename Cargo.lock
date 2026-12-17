@@ -499,7 +499,7 @@ dependencies = [
 
 [[package]]
 name = "chanx"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "async-trait",
  "chanx",
@@ -521,7 +521,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-actix"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "actix-web",
  "actix-ws",
@@ -535,7 +535,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-adapter-tests"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "chanx",
  "futures-util",
@@ -548,7 +548,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-axum"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -561,7 +561,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-client"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "axum",
  "chanx",
@@ -580,7 +580,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-codegen"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "axum",
  "chanx",
@@ -598,7 +598,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-docs-check"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "actix-web",
  "axum",
@@ -627,7 +627,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-example-bench"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "axum",
  "chanx",
@@ -642,7 +642,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-example-sandbox"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "axum",
  "chanx",
@@ -656,7 +656,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-example-twin"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "axum",
  "chanx",
@@ -669,7 +669,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-hyper"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "async-trait",
  "chanx",
@@ -684,7 +684,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-layers"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "aes",
  "async-trait",
@@ -706,7 +706,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-macros"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -715,7 +715,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-poem"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "async-trait",
  "chanx",
@@ -727,7 +727,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-protocol"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "blake2",
  "serde",
@@ -737,7 +737,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-rocket"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "async-trait",
  "chanx",
@@ -750,7 +750,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-salvo"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "async-trait",
  "chanx",
@@ -762,7 +762,7 @@ dependencies = [
 
 [[package]]
 name = "chanx-warp"
-version = "201.0.0"
+version = "201.0.1"
 dependencies = [
  "async-trait",
  "chanx",
