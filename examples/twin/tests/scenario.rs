@@ -416,6 +416,26 @@ async fn topics() {
 }
 
 #[tokio::test]
+async fn integral_floats_keep_their_value_in_integer_payloads() {
+    let engine = engine();
+    let mut client = TestClient::connect(&engine, "/ws/topics/room/lobby").await;
+    assert_eq!(client.receive().await.action(), "subscribed");
+    assert_eq!(client.receive().await.action(), "roster");
+
+    for likes in [
+        9_007_199_254_740_991_i64,
+        9_007_199_254_740_992,
+        -9_007_199_254_740_992,
+        9_223_372_036_854_774_784,
+    ] {
+        let frame = format!(r#"{{"action":"echo","payload":{{"body":"x","likes":{likes}.0}}}}"#);
+        let reply = answer(&mut client, &frame).await;
+        assert_eq!(reply["action"], "posted", "{reply}");
+        assert_eq!(reply["payload"]["likes"], likes);
+    }
+}
+
+#[tokio::test]
 async fn dedicated_topic_route() {
     let engine = engine();
     let mut r = TestClient::connect(&engine, "/ws/topics/room/lobby").await;
